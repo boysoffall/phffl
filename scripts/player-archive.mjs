@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {hallOfFame} from "./hall-of-fame.mjs";
+import {attachNflHistory,fetchNflDirectory} from "./nfl-history.mjs";
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const read=async p=>JSON.parse(await fs.readFile(path.join(root,p),"utf8"));
 const write=async(p,v)=>{const dest=path.join(root,p);await fs.mkdir(path.dirname(dest),{recursive:true});await fs.writeFile(dest+".tmp",JSON.stringify(v)+"\n");await fs.rename(dest+".tmp",dest)};
@@ -148,13 +149,16 @@ async function main(){
  }
  const out=aggregate(data,archives,meta);if(!out.players.length)throw Error("No player records recovered");
  const through=Math.max(...data.championships.filter(c=>c.season>=2010).map(c=>c.season));
+ const completedSeasons=new Set(data.championships.filter(c=>c.season>=2005&&c.season<=through).map(c=>c.season)).size;
+ const [directory,legacy]=await Promise.all([fetchNflDirectory(),read("archive-data/legacy-production.json")]);
+ out.nflHistory=attachNflHistory(out.players,directory,legacy,meta,through,data.sync.latestYear);
  const previous=await read("archive-data/hall-of-fame.json").catch(()=>({classes:[],members:[]}));
  for(const m of previous.members||[]){const p=out.players.find(p=>p.id===m.id||p.aliases?.includes(m.id));if(p)m.id=p.id}
  const completed=archives.filter(a=>a.year<=through);
  const ready=completed.length===through-2009&&completed.every(a=>a.rows.length===a.expected&&a.expected>0&&a.titleRoster?.length);
- out.hallOfFame=hallOfFame(out.players,through,previous,ready);
+ out.hallOfFame=hallOfFame(out.players,through,previous,ready,completedSeasons);
  await write("public/players.json",out);
- await write("archive-data/hall-of-fame.json",{classes:out.hallOfFame.classes,members:out.hallOfFame.members});
+ await write("archive-data/hall-of-fame.json",{version:out.hallOfFame.version,classes:out.hallOfFame.classes,members:out.hallOfFame.registryMembers});
  console.log("Player archive",out.players.length,"players;",out.coverage.map(c=>c.year+":"+c.recovered+"/"+c.expected).join(", "));
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))await main();

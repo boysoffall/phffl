@@ -72,3 +72,5 @@
  .player-table th:first-child,.player-table td:first-child{min-width:155px;max-width:155px;padding-left:9px;padding-right:8px}.player-table .player-cell{gap:5px}.player-table .player-rank{min-width:16px}.player-table td,.player-table th{padding:10px 9px}.player-table td{font-size:.81rem}
  .hof-home,.hof-profile{flex-direction:column;align-items:flex-start}.hof-home .btn{align-self:flex-start}
 }
+
+.legacy-marker{color:#ae772a;font-weight:800;font-size:.85em;margin-left:1px}.player-cell .hof-badge{white-space:normal}.player-table td small{display:block;margin-top:3px;font-size:.71rem;color:var(--muted)}

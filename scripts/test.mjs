@@ -57,11 +57,41 @@ if(playerData.hallOfFame){
  assert.ok(h.members.length>0);
  assert.equal(new Set(h.members.map(m=>m.id)).size,h.members.length);
  assert.ok(h.members.every(m=>playerData.players.some(p=>p.id===m.id)));
- assert.deepEqual(hallOfFame(playerData.players,h.through,h).members,h.members);
- assert.equal(h.members.length,h.classes.reduce((n,c)=>n+c.inducted,0));
- assert.ok(h.candidates.every(c=>c.starts>=40&&c.score>=0&&c.score<=100));
+ if(h.version===2){
+  assert.deepEqual(hallOfFame(playerData.players,h.through,h,true,h.completedSeasons).members,h.members);
+  assert.equal(h.target,2*h.completedSeasons);
+  assert.ok(h.members.every(m=>playerData.players.find(p=>p.id===m.id).nfl?.eligible));
+  assert.ok(h.candidates.every(c=>playerData.players.find(p=>p.id===c.id).nfl?.eligible));
+  assert.ok(h.registryMembers.filter(m=>m.track==="founding").length<=5);
+  assert.equal(h.registryMembers.length,h.classes.reduce((n,c)=>n+c.inducted,0));
+  assert.equal(h.members.length+h.suspendedMembers.length,h.registryMembers.length);
+  assert.ok(h.candidates.every(c=>c.starts>=40||(c.starts>=5&&c.starts+c.estimatedStarts>=40)));
+  assert.ok(!h.members.some(m=>playerData.players.find(p=>p.id===m.id).name==="Patrick Mahomes"&&!playerData.players.find(p=>p.id===m.id).nfl.eligible));
+  assert.ok(vm.runInContext("playersPage()",ctx).includes("Legacy point credit"));
+  const ap=playerData.players.find(p=>p.id==="e:10452");
+  assert.ok(ap.legacy?.creditPoints>0&&ap.legacy.seasons.every(y=>y.year>=2005&&y.year<=2009));
+  assert.ok(Math.abs(Object.values(ap.seasons).reduce((sum,y)=>sum+y.points,0)-1267.1)<.01);
+  assert.ok(vm.runInContext('playerProfile("e:10452")',ctx).includes("Hall-only estimated point credit"));
+ }else{
+  assert.equal(h.members.length,h.classes.reduce((n,c)=>n+c.inducted,0));
+  assert.ok(h.candidates.every(c=>c.starts>=40));
+ }
+ assert.ok(h.candidates.every(c=>c.score>=0&&c.score<=100));
  assert.ok(h.candidates.every((c,i)=>!i||h.candidates[i-1].score>=c.score));
  assert.ok(playerData.coverage.filter(c=>c.year<=2022).every(c=>c.recovered===c.expected));
  assert.ok(playerData.players.filter(p=>p.name==="Ja'Marr Chase").length===1);
 }
 console.log("Player archive, championship column, and permanent Hall of Fame tests passed.");
+
+import {attachNflHistory} from "./nfl-history.mjs";
+const tinyPlayers=[{id:"e:1",name:"Retired Example",position:"QB",seasons:{2010:{year:2010,starts:45,points:1000,w:30,l:15,t:0}},titles:[]},{id:"e:2",name:"Active Example",position:"QB",seasons:{2025:{year:2025,starts:60,points:3000,w:40,l:20,t:0}},titles:[]}];
+const nflRows=[{espn_id:"1",gsis_id:"retired",display_name:"Retired Example",position:"QB",rookie_season:"2005",last_season:"2021",status:"ACT",ngs_status:""},{espn_id:"2",gsis_id:"active",display_name:"Active Example",position:"QB",rookie_season:"2017",last_season:"2026",status:"ACT",ngs_status:""}];
+attachNflHistory(tinyPlayers,nflRows,{players:{},range:[2005,2009]}, {},2025,2026);
+const revised=hallOfFame(tinyPlayers,2025,{version:1,classes:[{through:2025}],members:[{id:"e:2"}]},true,21);
+assert.equal(revised.target,42);
+assert.deepEqual(revised.members.map(m=>m.id),["e:1"]);
+assert.equal(revised.candidates.length,1);
+tinyPlayers[0].nfl.eligible=false;
+const comeback=hallOfFame(tinyPlayers,2025,revised,true,21);
+assert.equal(comeback.members.length,0);assert.equal(comeback.suspendedMembers.length,1);assert.equal(comeback.registryMembers.length,1);
+console.log("Retirement eligibility, rule migration, and comeback suspension passed.");
