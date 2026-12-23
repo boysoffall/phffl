@@ -46,7 +46,7 @@ assert.ok(vm.runInContext("home()",ctx).includes("Power House"));
 assert.ok(vm.runInContext("divisions()",ctx).includes("division"));
 console.log("Archive intact; outage and missing-data protection, and all page render tests passed. Public Pages version intentionally has no login.");
 
-import {hallOfFame} from "./hall-of-fame.mjs";
+import {hallOfFame,careerOutlooks,gradeOutlook,OUTLOOK_RULES} from "./hall-of-fame.mjs";
 const playerData=await load("public/players.json");
 ctx.testPlayers=playerData;vm.runInContext("P=testPlayers",ctx);
 assert.ok(vm.runInContext("playersPage()",ctx).includes("Championships won"));
@@ -95,3 +95,39 @@ tinyPlayers[0].nfl.eligible=false;
 const comeback=hallOfFame(tinyPlayers,2025,revised,true,21);
 assert.equal(comeback.members.length,0);assert.equal(comeback.suspendedMembers.length,1);assert.equal(comeback.registryMembers.length,1);
 console.log("Retirement eligibility, rule migration, and comeback suspension passed.");
+
+// Active-player estimates are informational and do not alter the official ballot.
+const grade=(score,starts,bestPeak,nflSeasons,status="active")=>gradeOutlook({score,starts,bestPeak,nflSeasons,status,eligible:false,qualified:starts>=40});
+assert.equal(grade(85,80,90,10),"first-ballot");
+assert.equal(grade(84,80,90,10),"lock");
+assert.equal(grade(75,55,80,7),"lock");
+assert.equal(grade(60,25,70,5),"potential");
+assert.equal(grade(35,12,85,2),"potential");
+assert.equal(grade(45,20,65,4),"potential");
+assert.equal(grade(20,9,20,2),"too-early");
+assert.equal(grade(20,50,40,8),"unlikely");
+assert.equal(grade(90,100,90,10,"unverified"),"unverified");
+assert.equal(gradeOutlook({status:"retired",eligible:true,qualified:true}),"ballot");
+assert.ok(careerOutlooks(tinyPlayers,2025).some(o=>o.id==="e:2"&&o.status==="active"));
+if(playerData.hallOfFame?.outlooks){
+ const h=playerData.hallOfFame;
+ assert.deepEqual(h.outlookRules,OUTLOOK_RULES);
+ assert.deepEqual(h.outlooks,careerOutlooks(playerData.players,h.outlookThrough));
+ assert.equal(new Set(h.outlooks.map(o=>o.id)).size,h.outlooks.length);
+ assert.ok(h.outlooks.every(o=>o.score>=0&&o.score<=100&&Math.abs(Object.values(o.components).reduce((a,b)=>a+b,0)-o.score)<0.04));
+ assert.ok(h.outlooks.every(o=>o.status!=="active"||!h.members.some(m=>m.id===o.id)));
+ const active=h.outlooks.find(o=>o.status==="active"&&o.grade==="first-ballot");
+ assert.ok(active);
+ ctx.activePlayerId=active.id;
+ assert.ok(vm.runInContext("playerProfile(activePlayerId)",ctx).includes("Hall of Fame outlook"));
+ assert.ok(vm.runInContext("playerProfile(activePlayerId)",ctx).includes("1st ballot track"));
+ vm.runInContext('state.playerView="active";state.playerOutlook="first-ballot"',ctx);
+ const list=vm.runInContext("playersPage()",ctx);
+ assert.ok(list.includes("Future Hall of Famers?")&&list.includes("Hall outlook")&&list.includes("1st ballot track"));
+ vm.runInContext('state.playerView="all";state.playerOutlook="all"',ctx);
+ assert.ok(vm.runInContext("playersPage()",ctx).includes("Active players"));
+ vm.runInContext('state.playerView="hof"',ctx);
+ assert.ok(!vm.runInContext("playersPage()",ctx).includes("Current Career Score"));
+ assert.deepEqual(hallOfFame(playerData.players,h.through,h,true,h.completedSeasons).candidates,h.candidates);
+}
+console.log("Career outlook grades, active-player rendering, score components, and ballot isolation passed.");

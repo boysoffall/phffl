@@ -74,3 +74,14 @@
 }
 
 .legacy-marker{color:#ae772a;font-weight:800;font-size:.85em;margin-left:1px}.player-cell .hof-badge{white-space:normal}.player-table td small{display:block;margin-top:3px;font-size:.71rem;color:var(--muted)}
+
+/* Informational career outlooks, separate from official Hall badges. */
+.outlook-badge{display:inline-block;padding:5px 8px;border-radius:4px;font-size:.71rem;font-weight:750;line-height:1.22;white-space:nowrap;background:#e9edf2;color:#3c5068}
+.outlook-first-ballot,.outlook-inducted{background:#f3e2b5;color:#755218}
+.outlook-lock{background:#dcece2;color:#225d38}
+.outlook-potential{background:#e0e9f8;color:#294e7b}
+.outlook-unlikely,.outlook-below-minimum{background:#f1e2dc;color:#83492d}
+.outlook-too-early,.outlook-unverified{background:#eceff2;color:#53606e}
+.outlook-key{display:grid;gap:10px;margin:16px 0}.outlook-key>div{display:grid;grid-template-columns:125px 1fr;gap:14px;align-items:center}.outlook-key .outlook-badge{justify-self:start}
+.outlook-profile{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:24px;background:#fff;border:1px solid var(--line);padding:20px}.outlook-profile .outlook-score{font:700 3.4rem Georgia,serif;color:#142c4b;line-height:1.1;margin:3px 0 9px}.outlook-score small{font:500 1rem system-ui,sans-serif;color:#66788c}.outlook-profile p{margin:10px 0 0}.outlook-profile .weight-list{align-self:center;margin:0}.player-tabs{flex-wrap:wrap}
+@media(max-width:560px){.player-tabs button{font-size:.75rem;padding:10px 4px;white-space:normal}.player-tabs button span{font-size:.67rem;display:block;margin-left:0}.outlook-profile{grid-template-columns:1fr;gap:16px}.outlook-key>div{grid-template-columns:1fr;gap:5px}.player-table .outlook-badge{font-size:.68rem}}

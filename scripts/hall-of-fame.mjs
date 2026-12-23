@@ -3,23 +3,32 @@ export const HOF_RULES=Object.freeze({version:2,playersPerSeason:2,legacySeats:5
 const POS=new Set(["QB","RB","WR","TE","K"]);
 const sum=(arr,key)=>arr.reduce((n,y)=>n+(y[key]||0),0);
 const round=n=>Math.round(n*100)/100;
-const percentile=(values,x)=>values.length<=1?1:(values.filter(v=>v<x).length+(values.filter(v=>v===x).length-1)/2)/(values.length-1);
-export function rankPlayers(players,through){
+const percentile=(values,x)=>!values.length?0:values.length===1?(x<values[0]?0:1):Math.max(0,Math.min(1,(values.filter(v=>v<x).length+(values.filter(v=>v===x).length-1)/2)/(values.length-1)));
+function scoreBook(players,through){
  const all=players.filter(p=>POS.has(p.position)).map(p=>({id:p.id,name:p.name,position:p.position,nfl:p.nfl,legacy:p.legacy,seasons:Object.values(p.seasons).filter(y=>y.year<=through&&y.starts>0),titles:p.titles.filter(t=>t.year<=through).length})).filter(p=>p.seasons.length);
  const seasonPools={};
  for(const p of all)for(const y of p.seasons)if(y.starts>=HOF_RULES.minSeasonStarts)(seasonPools[p.position+":"+y.year]??=[]).push(y.points/y.starts);
- const candidates=all.map(p=>{
+ const scored=all.map(p=>{
   const starts=sum(p.seasons,"starts"),points=sum(p.seasons,"points"),estimatedPoints=p.legacy?.creditPoints||0,estimatedStarts=p.legacy?.creditGames||0;
-  return {...p,starts,points,estimatedPoints,estimatedStarts,adjustedPoints:points+estimatedPoints,adjustedStarts:starts+estimatedStarts,wins:sum(p.seasons,"w"),ties:sum(p.seasons,"t")};
- }).filter(p=>p.starts>=HOF_RULES.minStarts||(p.starts>=HOF_RULES.minDocumentedStarts&&p.adjustedStarts>=HOF_RULES.minStarts&&(p.legacy?.seasons.length||0)>=HOF_RULES.minLegacySeasons));
- for(const p of candidates){
+  const adjustedStarts=starts+estimatedStarts;
+  const qualified=starts>=HOF_RULES.minStarts||(starts>=HOF_RULES.minDocumentedStarts&&adjustedStarts>=HOF_RULES.minStarts&&(p.legacy?.seasons.length||0)>=HOF_RULES.minLegacySeasons);
+  return {...p,starts,points,estimatedPoints,estimatedStarts,adjustedPoints:points+estimatedPoints,adjustedStarts,qualified,wins:sum(p.seasons,"w"),ties:sum(p.seasons,"t")};
+ });
+ const candidates=scored.filter(p=>p.qualified);
+ for(const p of scored){
   const peers=candidates.filter(q=>q.position===p.position);
   const documented=p.seasons.filter(y=>y.starts>=HOF_RULES.minSeasonStarts).map(y=>percentile(seasonPools[p.position+":"+y.year],y.points/y.starts));
   const inferred=(p.legacy?.seasons||[]).map(y=>(y.pool-y.rank)/(y.pool-1));
   const peaks=[...documented,...inferred].sort((a,b)=>b-a).slice(0,3);
   const components={career:percentile(peers.map(q=>q.adjustedPoints),p.adjustedPoints),peak:peaks.reduce((n,x)=>n+x,0)/3,longevity:percentile(peers.map(q=>q.adjustedStarts),p.adjustedStarts),titles:Math.min(p.titles,3)/3,winning:(p.wins+p.ties/2)/p.starts};
   p.score=round(Object.entries(components).reduce((n,[k,v])=>n+v*HOF_RULES.weights[k],0));
+  p.components=Object.fromEntries(Object.entries(components).map(([k,v])=>[k,round(v*HOF_RULES.weights[k])]));
+  p.bestPeak=round((peaks[0]||0)*100);
  }
+ return {all,scored,candidates};
+}
+export function rankPlayers(players,through){
+ const {all,candidates}=scoreBook(players,through);
  const sorted=candidates.filter(p=>p.nfl?.eligible).sort((a,b)=>b.score-a.score||b.adjustedPoints-a.adjustedPoints||b.adjustedStarts-a.adjustedStarts||a.id.localeCompare(b.id)).map(({id,score,position,points,starts,titles,estimatedPoints,estimatedStarts,nfl},i)=>({id,score,position,points:round(points),starts,titles,estimatedPoints,estimatedStarts,lastNflSeason:nfl.lastSeason,rank:i+1}));
  const retiredLegacy=candidates.filter(p=>p.nfl?.eligible&&(p.legacy?.seasons.length||0)>=HOF_RULES.minLegacySeasons);
  const legacyCandidates=retiredLegacy.map(p=>{
@@ -53,4 +62,28 @@ export function hallOfFame(players,through,previous={classes:[],members:[]},read
  const eligible=new Set(players.filter(p=>p.nfl?.eligible).map(p=>p.id));
  const members=registryMembers.filter(m=>eligible.has(m.id)),suspendedMembers=registryMembers.filter(m=>!eligible.has(m.id));
  return {version:HOF_RULES.version,rules:HOF_RULES,through,population,retiredPopulation,completedSeasons,target,candidates,legacyCandidates,classes,members,registryMembers,suspendedMembers,ready};
+}
+
+// Informational, current-season-inclusive outlook. The retired ballot never reads
+// these scores or grades, so active careers cannot change historical induction.
+export const OUTLOOK_RULES=Object.freeze({firstBallot:{score:85,starts:80},lock:{score:75,starts:55},potential:{score:60,starts:25},early:{starts:12,maxNflSeasons:4,peak:85},developing:{starts:20,maxNflSeasons:5,score:45,peak:65}});
+export function gradeOutlook({score,starts,bestPeak,nflSeasons,eligible,qualified,status}){
+ if(status==="unverified"||!status)return "unverified";
+ if(eligible)return qualified?"ballot":"below-minimum";
+ const r=OUTLOOK_RULES,experience=Number.isFinite(nflSeasons)?nflSeasons:0;
+ if(score>=r.firstBallot.score&&starts>=r.firstBallot.starts)return "first-ballot";
+ if(score>=r.lock.score&&starts>=r.lock.starts)return "lock";
+ if(score>=r.potential.score&&starts>=r.potential.starts||(experience>0&&experience<=r.early.maxNflSeasons&&starts>=r.early.starts&&bestPeak>=r.early.peak)||(experience>0&&experience<=r.developing.maxNflSeasons&&starts>=r.developing.starts&&score>=r.developing.score&&bestPeak>=r.developing.peak))return "potential";
+ if(starts>=40||experience>=5||status==="waiting_period")return "unlikely";
+ return "too-early";
+}
+export function careerOutlooks(players,currentYear){
+ const {scored}=scoreBook(players,currentYear);
+ return scored.map(p=>{
+  const rookie=p.nfl?.rookieSeason,latest=p.nfl?.lastSeason;
+  const nflSeasons=Number.isFinite(rookie)&&Number.isFinite(latest)?Math.max(1,Math.min(latest,currentYear)-rookie+1):null;
+  const status=p.nfl?.eligibility||"unverified";
+  const grade=gradeOutlook({score:p.score,starts:p.starts,bestPeak:p.bestPeak,nflSeasons,eligible:p.nfl?.eligible,qualified:p.qualified,status});
+  return {id:p.id,score:p.score,grade,status,starts:p.starts,bestPeak:p.bestPeak,nflSeasons,provisional:!p.qualified,components:p.components};
+ }).sort((a,b)=>b.score-a.score||b.starts-a.starts||a.id.localeCompare(b.id));
 }

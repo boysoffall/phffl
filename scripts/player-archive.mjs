@@ -2,7 +2,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
-import {hallOfFame} from "./hall-of-fame.mjs";
+import {hallOfFame,careerOutlooks,OUTLOOK_RULES} from "./hall-of-fame.mjs";
 import {attachNflHistory,fetchNflDirectory} from "./nfl-history.mjs";
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const read=async p=>JSON.parse(await fs.readFile(path.join(root,p),"utf8"));
@@ -157,6 +157,9 @@ async function main(){
  const completed=archives.filter(a=>a.year<=through);
  const ready=completed.length===through-2009&&completed.every(a=>a.rows.length===a.expected&&a.expected>0&&a.titleRoster?.length);
  out.hallOfFame=hallOfFame(out.players,through,previous,ready,completedSeasons);
+ out.hallOfFame.outlooks=careerOutlooks(out.players,data.sync.latestYear);
+ out.hallOfFame.outlookRules=OUTLOOK_RULES;
+ out.hallOfFame.outlookThrough=data.sync.latestYear;
  await write("public/players.json",out);
  await write("archive-data/hall-of-fame.json",{version:out.hallOfFame.version,classes:out.hallOfFame.classes,members:out.hallOfFame.registryMembers});
  console.log("Player archive",out.players.length,"players;",out.coverage.map(c=>c.year+":"+c.recovered+"/"+c.expected).join(", "));
