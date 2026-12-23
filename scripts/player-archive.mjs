@@ -14,7 +14,7 @@ const checked=async url=>{const r=await fetch(url,{headers:{accept:"application/
 const seasonGames=(data,year)=>data.games.filter(g=>g.year===year);
 const match=(games,week,owner,opp,pf,pa)=>games.find(g=>g.week===week&&((g.a===owner&&g.b===opp&&same(g.sa,pf)&&same(g.sb,pa))||(g.b===owner&&g.a===opp&&same(g.sb,pf)&&same(g.sa,pa))));
 const wlt=(g,owner)=>g.winner?g.winner===owner?"W":"L":same(g.sa,g.sb)?"T":(g.a===owner?g.sa>g.sb:g.sb>g.sa)?"W":"L";
-function mapEspnTeams(x,data,year){
+export function mapEspnTeams(x,data,year){
  const games=seasonGames(data,year),teams=data.seasons.filter(s=>Number(s.season)===year);const map={};
  // Match team display names first, then validate by the entire score signature.
  for(const t of x.teams||[]){
@@ -28,7 +28,7 @@ function mapEspnTeams(x,data,year){
  return map;
 }
 const rosterEntry=e=>({id:"e:"+e.playerId,name:e.playerPoolEntry?.player?.fullName,position:position[e.playerPoolEntry?.player?.defaultPositionId]||"",points:e.playerPoolEntry?.appliedStatTotal});
-function espnRows(x,data,year,week,map){
+export function espnRows(x,data,year,week,map){
  const games=seasonGames(data,year),rows=[],title=data.championships.find(c=>c.season===year);
  for(const g of x.schedule||[]){
   if(g.matchupPeriodId!==week||!g.home||!g.away)continue;
@@ -93,9 +93,8 @@ export function aggregate(data,archives,meta={}){
   for(const p of a.titleRoster||[]){const v=player(p);if(!v.titles.some(t=>t.year===a.year))v.titles.push({year:a.year,owner:a.champion})}
   coverage.push({year:a.year,source:a.source,expected:a.expected,recovered:seen.size,exact:a.rows.filter(r=>r.full).length,partial:a.rows.filter(r=>!r.full).length,errors:a.errors||[]});
  }
- // Merge only unique, matching normalized names for cross-platform players without IDs;
- // ambiguous duplicate names intentionally remain separate.
- const groups={};for(const v of Object.values(results))(groups[norm(v.name)]??=[]).push(v);
+ // ESPN IDs from Sleeper metadata are the only cross-platform identity join.
+ // Players without a verified crosswalk stay separate.
  const players=Object.values(results).filter(p=>Object.keys(p.seasons).length||p.titles.length);
  return {asOf:new Date().toISOString(),coverage,players:players.sort((a,b)=>Object.values(b.seasons).reduce((s,y)=>s+y.points,0)-Object.values(a.seasons).reduce((s,y)=>s+y.points,0))};
 }
@@ -105,7 +104,8 @@ async function main(){
  const archives=[],missing=[];
  for(let year=2010;year<=2022;year++){
   let a;try{a=await read("archive-data/player-lineups/espn-"+year+".json")}catch{}
-  if(a&&a.rows.length===a.expected&&a.errors.length===0){archives.push(a);continue}
+  if(a){archives.push(a);continue}
+  if(process.env.PHFFL_ESPN_PUBLIC_RETRY!=="1"){archives.push({year,source:"ESPN",expected:seasonGames(data,year).length*2,rows:[],titleRoster:[],errors:["Authenticated ESPN backfill pending"]});continue}
   missing.push({year,previous:a});
  }
  // First archive 2010–2022 exactly once if complete. Only retry incomplete seasons in later runs.

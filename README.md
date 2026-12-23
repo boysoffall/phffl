@@ -41,3 +41,7 @@ The newspaper files in `public/issues/` are authored and published manually, nev
 - `scripts/test.mjs`: regression checks for historical preservation, outage handling, transaction preservation and all page routes.
 
 Sources: https://api.sleeper.app/v1/league/1354191741766348800 and https://anchor.fm/s/3433ef94/podcast/rss. GitHub Pages/Actions documentation: https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site and https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax.
+
+## PHFFL Player Hall of Fame
+
+The Players route (`#players`) features documented starter scoring, career and season win-loss-tie records, owner history, title rosters, championship starts, and position-aware provisional Hall of Fame candidates. ESPN weekly box scores recovered via the commissioner's authenticated league archive are normalized and checked against the verified score archive using `scripts/import-espn.mjs`. They are stored as sanitized `archive-data/player-lineups/espn-YYYY.json` files. No ESPN credentials are stored and the automatic refresh does not attempt signed-in requests. New ESPN history is appended through manual recovery; Sleeper player data refreshes daily with the rest of the site. Partial ESPN lineups are labeled; 2005–2009 have no player data. Cross-platform player records are merged using the ESPN IDs in Sleeper's public player directory; unmatched identities stay separate. No unverified stats are generated.
