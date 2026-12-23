@@ -57,9 +57,14 @@ jobs:
         uses: actions/upload-pages-artifact@v4
         with:
           path: public
+          name: github-pages-${{ github.run_attempt }}
+      - name: Allow artifact metadata to propagate
+        run: sleep 10
       - name: Deploy website
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
       - name: Surface source refresh failures
         if: steps.feeds.outcome == 'failure'
         run: |
