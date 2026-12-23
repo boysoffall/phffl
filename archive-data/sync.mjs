@@ -121,7 +121,7 @@ export async function refreshLeague(prior,base,knownIds,players,fetcher=fetch){
       const owner=known||u.display_name;
       if(old?.ownerMap?.[r.roster_id]&&old.ownerMap[r.roster_id].userId!==u.user_id&&last>0)throw new Error("Midseason ownership change requires commissioner attribution review");
       if(year===2026&&original[u.display_name.toLowerCase()]!==owner)throw new Error("2026 ownership mapping changed; commissioner review required");
-      map[r.roster_id]={owner,userId:u.user_id,username:u.display_name,team:teamOf(u,r)};
+      map[r.roster_id]={owner,userId:u.user_id,username:u.display_name,team:teamOf(u,r),division:num(r.settings?.division)||null};
     }
     invariant(new Set(Object.values(map).map(r=>r.owner)).size===rosters.length,"Duplicate owner identities");
     const weekNumbers=interval(last).filter(w=>w>=num(p.start_week||1));
@@ -208,6 +208,6 @@ export function materialize(base,league,podcast,status){
   }
   if(podcast?.episodes)d.podcast.episodes=podcast.episodes;
   d.asOf=[league?.updatedAt,podcast?.updatedAt].filter(Boolean).sort().at(-1)||base.asOf;
-  d.sync={leagueUpdatedAt:league?.updatedAt||null,podcastUpdatedAt:podcast?.updatedAt||null,lastAttemptAt:status?.at||null,errors:status?.errors||{},latestYear:active?.year||2026,lastScoredWeek:active?.lastScoredWeek??15,seasonStatus:active?.seasonStatus||"Regular season complete; playoffs underway",playoffStart:active?.playoffStart||15,bracket:active?.bracket||null,upcoming:active?.upcoming||[],draftOrder:active?.draftOrder||[],previousToiletWinner:d.seasons.find(s=>Number(s.season)===(active?.year||2026)-1&&Number(s.consolation_bracket_place)===1)?.owner||null,championship:active?.championship||null,transactions:snapshots.flatMap(s=>s.transactions||[]).sort((a,b)=>b.date.localeCompare(a.date))};
+  d.sync={leagueUpdatedAt:league?.updatedAt||null,podcastUpdatedAt:podcast?.updatedAt||null,lastAttemptAt:status?.at||null,errors:status?.errors||{},latestYear:active?.year||2026,lastScoredWeek:active?.lastScoredWeek??15,seasonStatus:active?.seasonStatus||"Regular season complete; playoffs underway",playoffStart:active?.playoffStart||15,bracket:active?.bracket||null,upcoming:active?.upcoming||[],draftOrder:active?.draftOrder||[],previousToiletWinner:d.seasons.find(s=>Number(s.season)===(active?.year||2026)-1&&Number(s.consolation_bracket_place)===1)?.owner||null,championship:active?.championship||null,divisionAlignment:active?Object.fromEntries(Object.values(active.ownerMap).filter(o=>o.division===1||o.division===2).map(o=>[o.owner,o.division])):{},transactions:snapshots.flatMap(s=>s.transactions||[]).sort((a,b)=>b.date.localeCompare(a.date))};
   return d;
 }

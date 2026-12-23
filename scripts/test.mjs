@@ -26,5 +26,14 @@ assert.equal(checkLeague(state.league,tx).years[tx.latestYear].transactions.leng
 const app=await fs.readFile(new URL("../public/app.js",import.meta.url),"utf8");
 const ctx=vm.createContext({document:{querySelector:()=>({addEventListener(){}}),querySelectorAll:()=>[]},window:{addEventListener(){}},fetch:()=>new Promise(()=>{}),console,Intl,Date,URL,location:{hash:"#home"},history:{replaceState(){}}});
 vm.runInContext(app,ctx);ctx.testData=data;vm.runInContext("D=testData",ctx);
-for(const page of ["home","seasons","champions","owners","rivalry","recordBook","podcast","press","sources","transactions"])assert.ok(vm.runInContext(page+"()",ctx).length>30,page);
+for(const page of ["home","seasons","champions","owners","divisions","rivalry","recordBook","podcast","press","sources","transactions"])assert.ok(vm.runInContext(page+"()",ctx).length>30,page);
+const divisions=vm.runInContext("divisionStats(D.games,divisionAlignment())",ctx);
+
+assert.equal(divisions.rows.length,divisions.wins[1]+divisions.wins[2]+divisions.ties);
+ctx.baselineData=base;
+const originalDivision=vm.runInContext("divisionStats(baselineData.games,confirmed2026Division)",ctx);
+assert.equal(Object.keys(originalDivision.owners).length,12);
+assert.equal(originalDivision.wins[2],303);assert.equal(originalDivision.wins[1],283);assert.equal(originalDivision.ties,1);
+assert.ok(vm.runInContext("home()",ctx).includes("Power House"));
+assert.ok(vm.runInContext("divisions()",ctx).includes("division"));
 console.log("Archive intact; outage and missing-data protection, and all page render tests passed. Public Pages version intentionally has no login.");
