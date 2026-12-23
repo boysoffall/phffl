@@ -34,19 +34,99 @@ const date=d=>new Date(d+"T12:00:00").toLocaleDateString("en-US",{month:"short",
 function duration(s){if(!s)return "";if(s.includes(":")){let p=s.split(":").map(Number);return p.length===3?(p[0]?p[0]+" hr ":"")+p[1]+" min":p[0]+" min"}let n=Number(s);return Number.isFinite(n)?(n>=3600?Math.floor(n/3600)+" hr ":"")+Math.floor(n%3600/60)+" min":s}
 function matchCard(a,b,sub){return '<div class="match '+(sub==="Toilet Bowl"?"toilet":"")+'"><div class="pill">'+esc(sub)+'</div><div class="teamline">'+esc(shortTeam(a))+'</div><div class="vs">vs.</div><div class="teamline">'+esc(shortTeam(b))+'</div><p class="mini muted">'+esc(a.split(" ")[0])+' · '+esc(b.split(" ")[0])+'</p></div>'}
 function scoreCard(g,label="Postseason"){let a=g.a,b=g.b,sa=g.sa,sb=g.sb;if(gameWinner(g)===b){[a,b]=[b,a];[sa,sb]=[sb,sa]}return '<div class="match"><div class="pill">'+esc(label)+'</div><div class="teamline">'+esc(shortTeam(a))+'<strong>'+fmt(sa)+'</strong></div><div class="teamline muted">'+esc(shortTeam(b))+'<strong>'+fmt(sb)+'</strong></div></div>'}
-// Chapter 3 began with the 2026 redraft. A verified third title ends a
-// chapter; the next season begins a fresh race, not a fourth lifetime title.
-function chapterRace(year){
- let chapter=3,start=2026,counts={},winner=null,ended=null;
- for(const c of [...D.championships].sort((a,b)=>a.season-b.season)){
-  if(c.season<2026||c.season>year)continue;
-  if(winner){chapter++;start=ended+1;counts={};winner=null;ended=null}
-  counts[c.champion]=(counts[c.champion]||0)+1;
-  if(counts[c.champion]===3){winner=c.champion;ended=c.season}
+// The chapter registry is derived from each confirmed league championship.
+// Lifetime titles never carry forward into the next three-title race.
+function raceChapters(year=latestYear()){
+ const chapters=[];let c={chapter:1,start:2005,counts:{},winner:null,ended:null,titles:[]},expected=2005;
+ const titles=[...D.championships].filter(t=>t.season<=year).sort((a,b)=>a.season-b.season);
+ for(const title of titles){
+  if(title.season<expected)continue;
+  if(title.season!==expected)break; // never guess a missing championship
+  if(c.winner){chapters.push(c);c={chapter:c.chapter+1,start:c.ended+1,counts:{},winner:null,ended:null,titles:[]}}
+  c.titles.push(title);c.counts[title.champion]=(c.counts[title.champion]||0)+1;expected++;
+  if(c.counts[title.champion]===3){c.winner=title.champion;c.ended=title.season}
  }
- if(winner&&ended<year){chapter++;start=ended+1;counts={};winner=null;ended=null}
- return {chapter,start,counts,winner,ended};
+ chapters.push(c);
+ if(c.winner&&c.ended<year)chapters.push({chapter:c.chapter+1,start:c.ended+1,counts:{},winner:null,ended:null,titles:[]});
+ return chapters;
 }
+function chapterRace(year){return raceChapters(year).at(-1)}
+const chapterHref=n=>"#dynasty/"+n;
+const chapterRoman=n=>["","I","II","III","IV","V","VI","VII","VIII","IX","X"][n]||String(n);
+const chapterName=c=>c.chapter===1&&c.winner==="Taylor Malcom"?"Malcom":c.winner||"The next powerhouse";
+const winningTitles=c=>c.titles.filter(t=>t.champion===c.winner);
+const ownerChapterLink=c=>btn("Explore Chapter "+chapterRoman(c.chapter),chapterHref(c.chapter),"outline");
+function chapterStats(c){
+ const name=c.winner,ss=D.seasons.filter(s=>s.owner===name&&Number(s.season)>=c.start&&Number(s.season)<=c.ended).sort((a,b)=>Number(a.season)-Number(b.season));
+ const gs=D.games.filter(g=>g.year>=c.start&&g.year<=c.ended&&(g.a===name||g.b===name));
+ const score=g=>g.a===name?g.sa:g.sb,oppScore=g=>g.a===name?g.sb:g.sa,opp=g=>g.a===name?g.b:g.a;
+ const games=gs.map(g=>({...g,myScore:score(g),oppScore:oppScore(g),opponent:opp(g),result:gameResult(g,name),diff:score(g)-oppScore(g)}));
+ const wins=games.filter(g=>g.result==="w"),losses=games.filter(g=>g.result==="l");
+ const desc=(list,key)=>[...list].sort((a,b)=>b[key]-a[key]||a.year-b.year||a.week-b.week)[0];
+ const reg=ss.reduce((a,s)=>({w:a.w+Number(s.wins||0),l:a.l+Number(s.losses||0),t:a.t+Number(s.ties||0)}),{w:0,l:0,t:0});
+ return {ss,gs,games,reg,finals:c.titles.filter(t=>t.champion===name||t.runner_up===name).length,highest:desc(games,"myScore"),blowout:desc(wins,"diff"),close:[...wins].sort((a,b)=>Math.abs(a.diff)-Math.abs(b.diff))[0],heartbreak:desc(losses,"myScore"),bestSeason:[...ss].sort((a,b)=>Number(b.wins)/(Number(b.wins)+Number(b.losses)+Number(b.ties)) - Number(a.wins)/(Number(a.wins)+Number(a.losses)+Number(a.ties))||Number(b.points_per_game)-Number(a.points_per_game))[0]};
+}
+function chapterPlayers(c){
+ return (P?.players||[]).map(p=>{
+  const seasons=Object.values(p.seasons).filter(y=>y.year>=c.start&&y.year<=c.ended),owners=seasons.map(y=>y.owners[c.winner]).filter(Boolean);
+  const starts=owners.reduce((n,o)=>n+o.starts,0),points=owners.reduce((n,o)=>n+o.points,0),titles=p.titles.filter(t=>t.owner===c.winner&&t.year>=c.start&&t.year<=c.ended);
+  const best=owners.map(o=>o.best).filter(Boolean).sort((a,b)=>b.points-a.points)[0];
+  return {p,starts,points,titles,best};
+ }).filter(x=>x.starts||x.titles.length).sort((a,b)=>b.points-a.points||b.starts-a.starts||a.p.name.localeCompare(b.p.name));
+}
+function chapterFinal(c,t){
+ const lineup=P?.championshipLineups?.find(x=>x.year===t.season&&x.owner===c.winner&&x.opponent===t.runner_up);
+ const all=D.games.filter(g=>g.year===t.season&&g.phase==="Postseason"&&gameWinner(g)===c.winner&&((g.a===c.winner&&g.b===t.runner_up)||(g.b===c.winner&&g.a===t.runner_up))).sort((a,b)=>b.week-a.week);
+ const g=lineup?all.find(g=>g.week===lineup.week):all[0];
+ return {lineup,g,score:g?(g.a===c.winner?g.sa:g.sb):null,oppScore:g?(g.a===c.winner?g.sb:g.sa):null};
+}
+function maroonClubHome(){
+ const ch=raceChapters().filter(c=>c.winner);
+ return '<div class="maroon-home"><div><div class="eyebrow">THE MAROON JACKET CLUB</div><h3>'+ch.length+' chapter champions. One ultimate achievement.</h3><p>'+ch.map(c=>esc(chapterName(c))).join(' &amp; ')+' have won the Race to Three. Explore the teams, the titles and the moments that built their empires.</p></div>'+btn("Enter the Maroon Jacket Club","#dynasties","maroon-btn")+'</div>';
+}
+function dynastyPage(){
+ const chapters=raceChapters(),closed=chapters.filter(c=>c.winner),n=closed.length;
+ const cards=closed.map(c=>{
+  const stats=chapterStats(c),titles=winningTitles(c);
+  return '<a class="dynasty-card" href="'+chapterHref(c.chapter)+'"><div class="dynasty-card-top"><span>CHAPTER '+chapterRoman(c.chapter)+'</span><span>'+c.start+'–'+c.ended+'</span></div><div class="dynasty-roman" aria-hidden="true">'+chapterRoman(c.chapter)+'</div><div class="dynasty-card-body"><div class="eyebrow">EMPIRE BUILDER</div><h2>'+esc(chapterName(c))+'</h2><p>'+esc(titles.at(-1).team||c.winner)+'</p><div class="dynasty-rings" aria-label="Three chapter championship years">'+titles.map(t=>'<span>'+t.season+'</span>').join("")+'</div><div class="dynasty-card-stat"><span><strong>'+stats.reg.w+'–'+stats.reg.l+(stats.reg.t?'–'+stats.reg.t:'')+'</strong><small>Archived regular season</small></span><span><strong>'+stats.finals+'</strong><small>Recorded finals</small></span></div><div class="dynasty-card-link">Explore the dynasty <span aria-hidden="true">→</span></div></div></a>';
+ }).join("");
+ const timeline=chapters.map(c=>'<div class="chapter-timeline-row"><div class="chapter-timeline-num">'+chapterRoman(c.chapter)+'</div><div><strong>'+c.start+'–'+(c.ended||'Present')+'</strong><p>'+(c.winner?'<a href="'+chapterHref(c.chapter)+'">'+esc(chapterName(c))+' · three titles</a>':'Race in progress')+'</p></div><div class="chapter-timeline-titles">'+(c.winner?winningTitles(c).map(t=>t.season).join(" · "):Object.entries(c.counts).sort((a,b)=>b[1]-a[1]).map(([owner,num])=>ol(owner)+" ("+num+")").join(" · ")||"The next empire awaits")+'</div></div>').join("");
+ const rivalry=closed.length>=2?(()=>{let a=closed[0].winner,b=closed[1].winner,games=D.games.filter(g=>g.phase==="Regular"&&(g.a===a&&g.b===b||g.a===b&&g.b===a)).filter(g=>g.year<=closed[1].ended),w=games.filter(g=>gameResult(g,a)==="w").length,l=games.filter(g=>gameResult(g,a)==="l").length,t=games.length-w-l;return sec("Two empires. One rivalry.",'<div class="chapter-rivalry"><article><p class="eyebrow">REGULAR SEASON THROUGH CHAPTER II</p><div class="chapter-rivalry-score"><span>'+esc(chapterName(closed[0]))+'<strong>'+w+'</strong></span><div>–</div><span>'+esc(chapterName(closed[1]))+'<strong>'+l+'</strong></span></div>'+(t?'<p class="mini">'+t+' ties</p>':'')+'<p>Ben defeated Malcom for his 2013 title. Three years later, Malcom defeated Ben to end Chapter I.</p>'+btn("See all head-to-head games","#rivalries/"+encodeURIComponent(a)+"/"+encodeURIComponent(b),"outline")+'</article></div>')})():"";
+ return '<section class="dynasty-hero"><div><div class="eyebrow">PHFFL · THE RACE TO THREE</div><h1>The Maroon<br>Jacket Club.</h1><p class="dynasty-subtitle">The highest honor in the Power House Fantasy Football League.</p><p>Winning a championship is hard. Winning three before anyone else does is how you build an empire. These are the owners who ended a chapter and forced the whole league to start over.</p><div class="dynasty-hero-count"><strong>'+n+'</strong> chapter winners <span>·</span> <strong>'+closed.reduce((s,c)=>s+winningTitles(c).length,0)+'</strong> chapter-winning titles</div></div><div class="dynasty-hero-trophy"><img src="assets/phffl-trophy.jpg" alt="The PHFFL championship trophy"><span>THE PRIZE</span></div></section>'+
+ '<div class="dynasty-gallery">'+cards+'</div>'+
+ sec("The spoils of an empire",'<div class="dynasty-awards"><article class="card"><img class="maroon-patch" src="assets/phffl-logo.jpg" alt="PHFFL shield logo"><h3>The Maroon Jacket</h3><p>A maroon jacket bearing the PHFFL patch. The league’s own take on the gold jacket — reserved for owners who finish the Race to Three.</p></article><article class="card"><div class="award-mark" aria-hidden="true">III</div><h3>The Championship Ring</h3><p>Three titles, immortalized in hardware. A chapter winner has earned the right to wear the ring.</p></article><article class="card"><div class="award-mark pot-mark" aria-hidden="true">$</div><h3>The Empire Pot</h3><p>A growing bonus funded by yearly league contributions for the next owner to reach three titles. Malcom won Chapter I before the Empire Pot tradition existed; the payout is not retroactive.</p></article></div>')+
+ sec("The chapters of the PHFFL",'<div class="chapter-timeline">'+timeline+'</div><p class="note">A chapter ends when an owner wins their third title within that chapter. The following season is a fresh race. Lifetime titles remain in the almanac.</p>','<a href="#champions">Every league champion</a>')+rivalry+
+ '<p class="mini muted">Championship history begins in 2005. Detailed game and player evidence begins in 2010; no pre-ESPN wins or player totals are invented.</p>';
+}
+function chapterMoment(label,g){
+ if(!g)return "";
+ return '<article class="card chapter-moment"><div class="eyebrow">'+esc(label)+'</div><strong class="chapter-moment-score">'+fmt(g.myScore)+' <small>– '+fmt(g.oppScore)+'</small></strong><p>'+ (g.result==="w"?"Defeated ":g.result==="l"?"Lost to ":"Tied ")+ol(g.opponent)+'</p><p class="mini muted"><a href="#season/'+g.year+'">'+g.year+' · Week '+g.week+'</a> · '+esc(g.phase)+'</p></article>';
+}
+function chapterTitleCard(c,t,i){
+ const {g,lineup,score,oppScore}=chapterFinal(c,t),leader=lineup?.starts[0];
+ return '<article class="chapter-title-card"><div class="chapter-title-head"><div><span class="eyebrow">TITLE '+(i+1)+(i===2?' · CHAPTER CLINCHER':'')+'</span><h3>'+t.season+'</h3></div><span class="chapter-title-token" aria-label="Title '+(i+1)+'">'+(i+1)+'</span></div><p class="chapter-team">'+esc(t.team||"Champion")+'</p>'+
+ (g?'<div class="chapter-final-score">'+fmt(score)+' <small>– '+fmt(oppScore)+'</small></div>':'<p class="mini muted">Final score unavailable</p>')+'<p>Defeated '+(t.runner_up?ol(t.runner_up):"unrecorded runner-up")+'</p>'+
+ (leader?'<p class="chapter-title-mvp"><span>Top recorded starter</span><a href="#player/'+encodeURIComponent(leader.id)+'">'+esc(leader.name)+'</a> <strong>'+fmt(leader.points,1)+'</strong></p><details><summary>View '+(lineup.full?"winning lineup":"recovered lineup")+'</summary><div class="chapter-lineup">'+lineup.starts.map(p=>'<div><a href="#player/'+encodeURIComponent(p.id)+'">'+esc(p.name)+'</a><span>'+fmt(p.points,1)+'</span></div>').join("")+'</div>'+(!lineup.full?'<p class="mini muted">Partial lineup; missing starter points are not imputed.</p>':'')+'</details>':'<p class="mini muted">Title-game lineup not yet available.</p>')+'</article>';
+}
+function dynastyDetail(num){
+ const c=raceChapters().find(c=>c.chapter===Number(num)&&c.winner);
+ if(!c)return heading("Race to Three","Chapter not complete","Only completed empires receive a maroon jacket.")+btn("Back to the club","#dynasties");
+ const titles=winningTitles(c),stats=chapterStats(c),players=chapterPlayers(c),n=c.winner,record=[stats.reg.w,stats.reg.l,...(stats.reg.t?[stats.reg.t]:[])].join("–"),total=stats.reg.w+stats.reg.l+stats.reg.t,careerTitles=D.championships.filter(t=>t.champion===n).length;
+ const profileStory=c.chapter===1&&n==="Taylor Malcom"?"The original powerhouse. In Rodgers We Trust won in 2012, lost the following final to Ben, then went back-to-back in 2015 and 2016. The third title came against none other than the man who would win Chapter II.":c.chapter===2&&n==="Ben Nielsen"?"Ben’s 2013 championship was part of Chapter I. After losing the 2016 clincher, he started from zero in Chapter II. Three titles across 2019, 2022 and 2025 — with runner-up finishes in 2018, 2020 and 2021 along the way — finally earned his maroon jacket.":"Three titles in one chapter. "+chapterName(c)+" ended the race and reset the league.";
+ const bests=players.filter(p=>p.best).sort((a,b)=>b.best.points-a.best.points).slice(0,5),repeat=players.filter(p=>p.titles.length>1).sort((a,b)=>b.titles.length-a.titles.length||b.points-a.points),top=players.filter(p=>p.starts>0).slice(0,12);
+ const playerRows=top.map(({p,points,starts,titles})=>[playerLink(p)+'<small>'+esc(p.position)+'</small>',fmt(points,1),starts,fmt(points/starts,1),titles.length?'<strong class="gold">'+titles.length+'</strong>':"0"]);
+ const core=repeat.length?'<div class="chapter-repeat">'+repeat.map(x=>'<div><span class="chapter-ring-count">'+x.titles.length+'×</span><div>'+playerLink(x.p)+'<small>'+x.titles.map(t=>t.year).join(" · ")+'</small></div></div>').join("")+'</div>':'<p class="note">No repeat championship roster players found in recovered records.</p>';
+ const bestSeason=stats.bestSeason;
+ return '<p>'+btn("← Maroon Jacket Club","#dynasties","outline")+'</p><section class="dynasty-owner-hero"><div><div class="eyebrow">CHAPTER '+chapterRoman(c.chapter)+' WINNER · '+c.start+'–'+c.ended+'</div><h1>'+esc(chapterName(c))+'</h1><p class="dynasty-subtitle">'+esc(titles.at(-1).team||n)+'</p><p>'+esc(profileStory)+'</p><div class="dynasty-rings">'+titles.map(t=>'<span>'+t.season+'</span>').join("")+'</div></div><div class="dynasty-owner-seal"><img src="assets/phffl-logo.jpg" alt="PHFFL logo"><strong>'+chapterRoman(c.chapter)+'</strong><small>CHAPTER WINNER</small></div></section>'+
+ '<div class="chapter-stats">'+stat(record,"Chapter regular-season record",stats.ss.length+" archived seasons")+stat(total?pct((stats.reg.w+stats.reg.t/2)/total*100):"—","Chapter win percentage")+stat(stats.finals,"Championship appearances","Within this chapter")+stat(careerTitles,"Lifetime titles","All chapters")+'</div>'+
+ sec("The three championships",'<div class="chapter-title-grid">'+titles.map((t,i)=>chapterTitleCard(c,t,i)).join("")+'</div>')+
+ sec("The players who built the empire",P?'<div class="chapter-player-feature">'+(top[0]?'<div><div class="eyebrow">CHAPTER SCORING LEADER</div><h3>'+playerLink(top[0].p)+'</h3><p><strong>'+fmt(top[0].points,1)+'</strong> verified points in '+top[0].starts+' starts for '+esc(chapterName(c))+'.</p></div>':'<div><p>No recovered player starts.</p></div>')+'</div>'+(top.length?table([["Player"],["Points",1],["Starts",1],["PPG",1],["Title rosters",1]],playerRows):"")+'<p class="mini muted">Only documented starts for this owner within this chapter; includes postseason. Title rosters include end-of-season roster members, not just title-game starters.</p><h3 class="chapter-core-heading">The repeat ring winners</h3>'+core:'<p class="note">Loading the verified player archive…</p>')+
+ (bests.length?sec("Individual explosions",table([["Player"],["Points",1],["Week"],["Opponent"]],bests.map(({p,best})=>[playerLink(p),'<strong>'+fmt(best.points)+'</strong>', '<a href="#season/'+best.year+'">'+best.year+' W'+best.week+'</a>',ol(best.opponent)]))+'<p class="mini muted">Each player’s highest recovered single-game outing for this owner during the chapter.</p>'):"")+
+ sec("The moments",'<div class="chapter-moment-grid">'+chapterMoment("Highest-scoring game",stats.highest)+chapterMoment("Largest victory",stats.blowout)+chapterMoment("Closest victory",stats.close)+chapterMoment("Highest score in a loss",stats.heartbreak)+'</div><p class="mini muted">All archived regular-season and postseason games, including consolation. Scores are as recorded under that season’s scoring rules.</p>')+
+ sec("The complete run",(bestSeason?'<p class="note"><strong>Best regular-season win rate:</strong> '+bestSeason.season+' · '+recordForSeason(bestSeason)+' · '+fmt(bestSeason.points_per_game,1)+' PPG.</p>':'')+table([["Season"],["Team"],["W–L",1],["PPG",1],["Finish",1]],stats.ss.map(s=>['<a href="#season/'+s.season+'">'+s.season+'</a>',esc(s.team_name),recordForSeason(s),fmt(s.points_per_game,1),titles.some(t=>t.season===Number(s.season))?'<strong class="gold">CHAMPION</strong>':esc(s.league_finish||"—")]))+'<p class="note">Detailed game and player records begin in 2010; any earlier season results are not included in record or player totals.</p>', '<a href="'+ownerHref(n)+'">Full owner profile</a>')+
+ '<div class="buttons">'+btn("Full owner profile",ownerHref(n),"outline")+btn("All chapter winners","#dynasties","maroon-btn")+'</div>';
+}
+const recordForSeason=s=>[s.wins,s.losses,...(Number(s.ties)>0?[s.ties]:[])].join("–");
 function dayIndex(){const parts=Object.fromEntries(new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",year:"numeric",month:"numeric",day:"numeric"}).formatToParts(new Date()).map(x=>[x.type,Number(x.value)]));return Math.floor(Date.UTC(parts.year,parts.month-1,parts.day)/86400000)}
 function statSpotlights(year,week){
  const reg=D.games.filter(g=>g.phase==="Regular"),active=D.owners.filter(o=>o.membership_status==="Current");
@@ -126,7 +206,7 @@ function home(){
  '<div class="hq-ticker"><span><strong>'+year+'</strong> '+esc(label)+'</span><span>'+(week?'Last scored: Week '+week:'Awaiting kickoff')+'</span><span>'+esc(lead)+'</span></div>'+warnings+
  (future?sec(original?"Semifinal matchups":"Coming up",'<div class="scoreboard">'+future+'</div>'+prize):"")+
  sec(offseason?"Season review":"Around the league",'<div class="around-grid"><div><h3>'+esc(week?"Week "+week+" · latest verified scores":"Season kickoff awaits")+'</h3>'+(games.length?'<div class="scoreboard recent-scores">'+games.map(g=>scoreCard(g,g.phase)).join("")+'</div>':'<div class="note">No games scored this season.</div>')+'</div><div><h3>'+esc(complete?"Final standings":"Standings · top six")+'</h3>'+standings+'<div class="buttons">'+btn("Full standings","#season/"+year,"outline")+'</div></div></div>')+
- divisionHome()+draft+(P?.hallOfFame?.members.length?sec("The Gold Jacket Club",'<div class="hof-home"><div><h3>'+P.hallOfFame.members.length+' PHFFL Hall of Famers</h3><p>See the legends, career scoring, championships and team histories from the ESPN and Sleeper eras.</p></div>'+btn("Meet the Hall of Famers","#players","red")+'</div>'):"")+sec("Around the archives",statSpotlights(year,offseason?0:(playoffs?Math.min(18,week+1):week)))+
+ divisionHome()+draft+maroonClubHome()+(P?.hallOfFame?.members.length?sec("The Gold Jacket Club",'<div class="hof-home"><div><h3>'+P.hallOfFame.members.length+' PHFFL Hall of Famers</h3><p>See the legends, career scoring, championships and team histories from the ESPN and Sleeper eras.</p></div>'+btn("Meet the Hall of Famers","#players","red")+'</div>'):"")+sec("Around the archives",statSpotlights(year,offseason?0:(playoffs?Math.min(18,week+1):week)))+
  sec("The record book",'<div class="grid four">'+stat(titles,"Championships","2005–"+latestTitle(),true)+stat(D.games.length,"Archived matchups",coverageYears())+stat(D.owners.length,"Historical owners","Current + former")+stat(D.podcast.episodes.length,"Podcast episodes","Published archive")+'</div>','<a href="#records">All league records</a>')+
  sec("From the studio & newsroom",'<div class="grid two">'+podcastFeature+pressFeature+'</div>')+updates;
 }
@@ -144,7 +224,7 @@ function champions(){
 const leaders=D.owners.filter(o=>o.titles>0).sort((a,b)=>b.titles-a.titles||a.owner_name.localeCompare(b.owner_name));
 return '<div class="champion-heading"><div>'+heading("The trophy case","Champions forever.","Every recorded championship since the PHFFL began in 2005. The overall title count spans all chapters, not just the current race.")+'</div><div class="champion-trophy"><img src="assets/phffl-trophy.jpg" alt="Bronze PHFFL championship trophy"><span>The trophy</span></div></div>'+
 '<div class="grid">'+leaders.slice(0,3).map(o=>'<a class="card owner-card" href="'+ownerHref(o.owner_name)+'"><div class="eyebrow">All-time titles</div><div class="stat">'+o.titles+'</div><h3>'+esc(o.owner_name)+'</h3><p class="mini muted">'+esc(o.current_team||"Former owner")+'</p></a>').join("")+'</div>'+
-sec("Championship leaderboard",table([["Owner"],["Titles",1],["Recorded runner-ups",1],["Title years"]],leaders.map(o=>[ol(o.owner_name),'<strong class="gold">'+o.titles+'</strong>',o.documented_runner_ups,D.championships.filter(c=>c.champion===o.owner_name).map(c=>c.season).join(", ")])))+
+maroonClubHome()+sec("Championship leaderboard",table([["Owner"],["Titles",1],["Recorded runner-ups",1],["Title years"]],leaders.map(o=>[ol(o.owner_name),'<strong class="gold">'+o.titles+'</strong>',o.documented_runner_ups,D.championships.filter(c=>c.champion===o.owner_name).map(c=>c.season).join(", ")])))+
 sec("Every champion",'<div class="timeline">'+[...D.championships].reverse().map(c=>'<div class="year-card"><div class="year">'+c.season+'</div><h3>'+ol(c.champion)+'</h3><p class="muted mini">'+esc(c.team||"Team name not recorded")+'</p><p class="mini">Runner-up: '+(c.runner_up?ol(c.runner_up):"Not recorded")+'</p></div>').join("")+'</div>')
 }
 function owners(){
@@ -154,13 +234,14 @@ return heading("The owners","The men behind the madness.","Profiles follow the i
 }
 function ownerPage(n){
 const o=current(n);if(!o)return heading("Owner profile","Owner not found","Return to the owners directory.");
+const completed=raceChapters().filter(c=>c.winner===n);
 const seasons=D.seasons.filter(s=>s.owner===n).sort((a,b)=>Number(b.season)-Number(a.season));
 const gs=D.games.filter(g=>g.phase==="Regular"&&(g.a===n||g.b===n));const opponents={};
 for(const g of gs){let a=g.a===n,other=a?g.b:g.a,s=a?g.sa:g.sb,t=a?g.sb:g.sa;let r=opponents[other]??={w:0,l:0,t:0};r[gameResult(g,n)]++}
 let opps=Object.entries(opponents).sort((a,b)=>(b[1].w+b[1].l+b[1].t)-(a[1].w+a[1].l+a[1].t));
 return '<a class="mini" href="#owners">← All owners</a><div style="margin-top:20px">'+heading(o.membership_status+" owner",n,o.current_team||o.alias||"PHFFL alumni")+'</div>'+
 '<div class="grid four">'+stat(o.titles,"Championships","All chapters",true)+stat(record(o),"Regular-season record",coverageYears()+" where available")+stat(o.seasons_with_full_records?pct(o.win_pct):"—","Win percentage")+stat(o.seasons_with_full_records,"Recorded seasons")+'</div>'+
-sec("Championship years",D.championships.some(c=>c.champion===n)?'<div class="timeline">'+D.championships.filter(c=>c.champion===n).map(c=>'<div class="year-card"><div class="year">'+c.season+'</div><h3>'+esc(c.team||"Champion")+'</h3><p class="mini">Runner-up: '+(c.runner_up?ol(c.runner_up):"Not recorded")+'</p></div>').join("")+'</div>':'<div class="note">Still chasing the first one.</div>')+
+(completed.length?'<div class="owner-maroon"><strong>Maroon Jacket Club · '+completed.map(c=>"Chapter "+chapterRoman(c.chapter)+" winner").join(" · ")+'</strong>'+completed.map(c=>ownerChapterLink(c)).join("")+'</div>':"")+sec("Championship years",D.championships.some(c=>c.champion===n)?'<div class="timeline">'+D.championships.filter(c=>c.champion===n).map(c=>'<div class="year-card"><div class="year">'+c.season+'</div><h3>'+esc(c.team||"Champion")+'</h3><p class="mini">Runner-up: '+(c.runner_up?ol(c.runner_up):"Not recorded")+'</p></div>').join("")+'</div>':'<div class="note">Still chasing the first one.</div>')+
 sec("Season log",seasons.length?table([["Year"],["Team"],["W–L",1],["PPG",1],["Finish",1]],seasons.map(s=>['<a href="#season/'+s.season+'">'+s.season+'</a>',esc(s.team_name),record(s),fmt(s.points_per_game,1),esc(s.league_finish||"—")])):'<div class="note">No complete season records in the archive yet.</div>')+
 sec("Known head-to-head records",opps.length?table([["Opponent"],["W",1],["L",1],["T",1],["Games",1]],opps.map(([opp,r])=>[ol(opp),r.w,r.l,r.t,r.w+r.l+r.t])):'<div class="note">No game-level records in the covered years.</div>')+'<p class="note">Head-to-head figures are regular-season only, 2010 onward. Equal-score results use the official winner where it can be reconciled; pre-2010 weekly scores are unavailable.</p>'
 }
@@ -286,12 +367,12 @@ function playerProfile(id){
  '<p class="note">All figures are for documented PHFFL lineups and may be incomplete. See <a href="#players">coverage and methodology</a>.</p>';
 }
 
-const pages={players:playersPage,home,seasons,champions,owners,divisions,rivalries:rivalry,records:recordBook,podcast,press,sources,transactions};
+const pages={dynasties:dynastyPage,players:playersPage,home,seasons,champions,owners,divisions,rivalries:rivalry,records:recordBook,podcast,press,sources,transactions};
 function render(){
 let path=location.hash.slice(1)||"home";let [p,...rest]=path.split("/");if(p==="season"){state.year=rest[0];p="seasons"}if(p==="rivalries"&&rest.length===2){state.gameA=decodeURIComponent(rest[0]);state.gameB=decodeURIComponent(rest[1]);state.gameYear="all";state.phase="Regular";history.replaceState(null,"","#rivalries")}route=p;
-document.querySelectorAll(".nav a").forEach(a=>{const active=a.hash==="#"+(p==="owner"?"owners":p==="player"?"players":p);a.classList.toggle("active",active);if(active)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
-main.innerHTML=p==="player"?playerProfile(decodeURIComponent(rest.join("/"))):p==="owner"?ownerPage(decodeURIComponent(rest.join("/"))):(pages[p]||home)();
-document.title="PHFFL | "+({home:"Power House Fantasy Football League",divisions:"Pigskin Power vs. GridIron Go-Rillas",seasons:"Season archive",champions:"Champions",owners:"Owners",owner:"Owner profile",rivalries:"Rivalry central",records:"Record book",podcast:"Race to Three podcast",press:"The PHFFL Press",sources:"Data sources",transactions:"Transactions",players:"Player Hall of Fame",player:"Player career"}[p]||"The Race to Three");
+document.querySelectorAll(".nav a").forEach(a=>{const active=a.hash==="#"+(p==="owner"?"owners":p==="player"?"players":p==="dynasty"?"dynasties":p);a.classList.toggle("active",active);if(active)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
+main.innerHTML=p==="dynasty"?dynastyDetail(rest[0]):p==="player"?playerProfile(decodeURIComponent(rest.join("/"))):p==="owner"?ownerPage(decodeURIComponent(rest.join("/"))):(pages[p]||home)();
+document.title="PHFFL | "+({home:"Power House Fantasy Football League",divisions:"Pigskin Power vs. GridIron Go-Rillas",seasons:"Season archive",champions:"Champions",dynasties:"The Maroon Jacket Club",dynasty:"Chapter winner",owners:"Owners",owner:"Owner profile",rivalries:"Rivalry central",records:"Record book",podcast:"Race to Three podcast",press:"The PHFFL Press",sources:"Data sources",transactions:"Transactions",players:"Player Hall of Fame",player:"Player career"}[p]||"The Race to Three");
 }
 main.addEventListener("change",e=>{let key=e.target.dataset.state;if(key){state[key]=e.target.value;if(key==="divisionScope")state.divisionYear="all";if(key==="podYear")state.podLimit=24;if(key.startsWith("tx"))state.txLimit=50;if(key.startsWith("player"))state.playerLimit=50;if(key==="year"&&location.hash.startsWith("#season/"))history.replaceState(null,"","#seasons");render()}});
 main.addEventListener("input",e=>{if(e.target.tagName==="INPUT"&&e.target.dataset.state){let key=e.target.dataset.state,caret=e.target.selectionStart;state[key]=e.target.value;if(key==="podQuery")state.podLimit=24;if(key==="txQuery")state.txLimit=50;if(key==="playerQuery"){state.playerLimit=50;if(state.playerQuery.trim()&&state.playerView==="hof"){state.playerView="all";state.playerSort="score";state.playerOutlook="all"}}render();let i=document.getElementById(key);i.focus();try{i.setSelectionRange(caret,caret)}catch{}}});
@@ -299,5 +380,5 @@ main.addEventListener("click",e=>{const view=e.target.closest("[data-player-view
 const navToggle=document.querySelector("#nav-toggle"),nav=document.querySelector(".nav");
 if(navToggle&&nav){const closeMenu=()=>{nav.classList.remove("menu-open");navToggle.setAttribute("aria-expanded","false")};navToggle.addEventListener("click",()=>{const open=nav.classList.toggle("menu-open");navToggle.setAttribute("aria-expanded",String(open))});nav.addEventListener("click",e=>{if(e.target.closest("a"))closeMenu()});document.addEventListener("keydown",e=>{if(e.key==="Escape")closeMenu()})}
 window.addEventListener("hashchange",()=>{render();scrollTo(0,0)});
-fetch("players.json",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(p=>{P=p;if(D&&(route==="players"||route==="player"||route==="home"))render()}).catch(()=>{});
+fetch("players.json",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(p=>{P=p;if(D&&(route==="players"||route==="player"||route==="home"||route==="dynasty"||route==="dynasties"))render()}).catch(()=>{});
 fetch("data.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error("Data unavailable");return r.json()}).then(data=>{D=data;state.year=String(latestYear());seasonYears=[...new Set(D.seasons.map(s=>Number(s.season)))].sort((a,b)=>b-a);matchYears=seasonYears.filter(y=>D.coverage.some(c=>c.year===y));document.getElementById("edition-date").textContent=String(latestYear())+" · "+(D.sync?.seasonStatus==="Complete"?"SEASON COMPLETE":latestWeek()?"WEEK "+latestWeek():"PRESEASON");document.getElementById("sync-footer").textContent="Verified league update · "+(D.sync?.leagueUpdatedAt?updatedTime(D.sync.leagueUpdatedAt):"Dec 22, 2026 archive");render()}).catch(e=>{main.innerHTML='<div class="note">The archive could not load. Refresh to try again.</div>';console.error(e)});

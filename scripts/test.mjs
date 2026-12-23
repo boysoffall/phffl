@@ -131,3 +131,39 @@ if(playerData.hallOfFame?.outlooks){
  assert.deepEqual(hallOfFame(playerData.players,h.through,h,true,h.completedSeasons).candidates,h.candidates);
 }
 console.log("Career outlook grades, active-player rendering, score components, and ballot isolation passed.");
+
+// Race to Three: chapter windows must reset despite earlier/later lifetime trophies.
+const chapters=JSON.parse(vm.runInContext("JSON.stringify(raceChapters(2026))",ctx));
+assert.deepEqual(chapters.slice(0,2).map(c=>[c.chapter,c.start,c.ended,c.winner]),[[1,2005,2016,"Taylor Malcom"],[2,2017,2025,"Ben Nielsen"]]);
+assert.equal(chapters[2].start,2026);
+assert.equal(chapters[0].counts["Ben Nielsen"],1);
+assert.equal(chapters[1].counts["Taylor Malcom"],1);
+assert.equal(chapters[1].counts["Ben Nielsen"],3);
+assert.deepEqual(JSON.parse(vm.runInContext("JSON.stringify(raceChapters(2026).slice(0,2).map(c=>winningTitles(c).map(t=>t.season)))",ctx)),[[2012,2015,2016],[2019,2022,2025]]);
+const club=vm.runInContext("dynastyPage()",ctx);
+assert.ok(club.includes("The Maroon")&&club.includes("Empire Pot")&&club.includes("#dynasty/1")&&club.includes("#dynasty/2"));
+assert.ok(vm.runInContext("home()",ctx).includes("#dynasties"));
+assert.ok(vm.runInContext("ownerPage('Taylor Malcom')",ctx).includes("#dynasty/1"));
+assert.ok(vm.runInContext("ownerPage('Ben Nielsen')",ctx).includes("#dynasty/2"));
+assert.ok(vm.runInContext("dynastyDetail(1)",ctx).includes("Aaron Rodgers"));
+assert.ok(vm.runInContext("dynastyDetail(2)",ctx).includes("Patrick Mahomes"));
+const top=JSON.parse(vm.runInContext("JSON.stringify(raceChapters(2026).slice(0,2).map(c=>chapterPlayers(c)[0]))",ctx));
+assert.equal(top[0].p.name,"Aaron Rodgers");assert.ok(Math.abs(top[0].points-2437.4)<.01);
+assert.equal(top[1].p.name,"Patrick Mahomes");assert.ok(Math.abs(top[1].points-2579.6)<.01);
+assert.deepEqual(JSON.parse(vm.runInContext("JSON.stringify(raceChapters(2026).slice(0,2).map(c=>chapterStats(c).reg))",ctx)),[{w:61,l:23,t:0},{w:76,l:43,t:0}]);
+if(playerData.championshipLineups){
+ const lineups=playerData.championshipLineups;
+ assert.equal(new Set(lineups.map(l=>l.year)).size,lineups.length);
+ for(const l of lineups){
+  assert.ok(data.championships.some(c=>c.season===l.year&&c.champion===l.owner&&c.runner_up===l.opponent));
+  assert.ok(l.starts.every(s=>playerData.players.some(p=>p.id===s.id)));
+  if(l.full)assert.ok(Math.abs(l.starts.reduce((n,s)=>n+s.points,0)-l.score)<.011);
+ }
+ const a=lineups.find(l=>l.year===2016),b=lineups.find(l=>l.year===2025);
+ assert.equal(a.starts[0].name,"David Johnson");assert.equal(b.starts[0].name,"Christian McCaffrey");
+ assert.equal(a.score,125.7);assert.equal(b.score,124.9);
+ assert.ok(vm.runInContext("dynastyDetail(1)",ctx).includes("David Johnson"));
+ assert.ok(vm.runInContext("dynastyDetail(2)",ctx).includes("Christian McCaffrey"));
+ assert.ok(vm.runInContext("dynastyDetail(2)",ctx).includes("Individual explosions"));
+}
+console.log("Chapter reset, chapter winners, closed-chapter records, title lineups and owner-specific player scoring passed.");

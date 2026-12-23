@@ -103,16 +103,21 @@ function buildCrosswalk(archives,meta){
  return map;
 }
 export function aggregate(data,archives,meta={}){
- const results={},coverage=[],crosswalk=buildCrosswalk(archives,meta);
+ const results={},coverage=[],championshipLineups=[],crosswalk=buildCrosswalk(archives,meta);
  for(const a of archives.sort((a,b)=>a.year-b.year)){
   const seen=new Set(), player=(p)=>{const id=crosswalk[p[0]]||p[0],pos=playerPos(p,meta),v=results[id]??={id,name:p[1],position:pos,seasons:{},titles:[],titleStarts:[],best:null,aliases:[]};if(!v.position&&pos)v.position=pos;if(p[0]!==id&&!v.aliases.includes(p[0]))v.aliases.push(p[0]);if(pos==="D/ST"&&p[0]==="s:WAS")v.name="Commanders D/ST";return v};
   for(const r of a.rows){const key=r.week+"|"+r.owner;if(seen.has(key))throw Error("Duplicate player team-week");seen.add(key);
    for(const p of r.starts){const v=player(p),y=v.seasons[a.year]??={year:a.year,points:0,starts:0,w:0,l:0,t:0,owners:{},postPoints:0,postStarts:0,partial:0,best:null};const o=y.owners[r.owner]??={points:0,starts:0,w:0,l:0,t:0};
     for(const s of [y,o]){s.points=round(s.points+p[3]);s.starts++;s[r.result.toLowerCase()]++}
     const rec={points:p[3],year:a.year,week:r.week,owner:r.owner,opponent:r.opponent,result:r.result};
-    if(!v.best||p[3]>v.best.points)v.best=rec;if(!y.best||p[3]>y.best.points)y.best=rec;
+    if(!v.best||p[3]>v.best.points)v.best=rec;if(!y.best||p[3]>y.best.points)y.best=rec;if(!o.best||p[3]>o.best.points)o.best=rec;
     if(!r.full)y.partial++;if(r.phase==="Postseason"){y.postPoints=round(y.postPoints+p[3]);y.postStarts++}
     if(r.titleGame&&!v.titleStarts.includes(a.year))v.titleStarts.push(a.year);
+   }
+   if(r.titleGame){
+    const title=data.championships.find(c=>c.season===a.year&&c.champion===r.owner&&c.runner_up===r.opponent);
+    const verified=title&&match(seasonGames(data,a.year),r.week,r.owner,r.opponent,r.score,r.opponentScore);
+    if(verified&&verified.phase==="Postseason"&&wlt(verified,r.owner)==="W")championshipLineups.push({year:a.year,week:r.week,owner:r.owner,opponent:r.opponent,score:r.score,opponentScore:r.opponentScore,full:r.full,starts:r.starts.map(p=>({id:crosswalk[p[0]]||p[0],name:p[1],position:playerPos(p,meta),points:p[3]})).sort((a,b)=>b.points-a.points)});
    }
   }
   for(const p of a.titleRoster||[]){const v=player(p);if(!v.titles.some(t=>t.year===a.year))v.titles.push({year:a.year,owner:a.champion})}
@@ -120,7 +125,7 @@ export function aggregate(data,archives,meta={}){
  }
  // Unique adjacent-era identities supplement the official IDs; ambiguous records stay separate.
  const players=Object.values(results).filter(p=>Object.keys(p.seasons).length||p.titles.length);
- return {asOf:new Date().toISOString(),coverage,identityCrosswalk:Object.keys(crosswalk).length,players:players.sort((a,b)=>Object.values(b.seasons).reduce((s,y)=>s+y.points,0)-Object.values(a.seasons).reduce((s,y)=>s+y.points,0))};
+ return {asOf:new Date().toISOString(),coverage,championshipLineups,identityCrosswalk:Object.keys(crosswalk).length,players:players.sort((a,b)=>Object.values(b.seasons).reduce((s,y)=>s+y.points,0)-Object.values(a.seasons).reduce((s,y)=>s+y.points,0))};
 }
 async function main(){
  const data=await read("public/data.json"),state=await read("archive-data/state.json"),names=await read("archive-data/player-names.json");
