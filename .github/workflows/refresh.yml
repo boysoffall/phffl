@@ -38,15 +38,19 @@ jobs:
         id: feeds
         continue-on-error: true
         run: node scripts/refresh.mjs
+      - name: Recover ESPN history and refresh player records
+        id: players
+        continue-on-error: true
+        run: node scripts/player-archive.mjs
       - name: Verify archive after refresh
         run: node scripts/test.mjs
       - name: Persist last known verified state
         run: |
           git config user.name 'PHFFL automated refresh'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add archive-data/state.json public/data.json
+          git add archive-data/state.json public/data.json archive-data/player-lineups public/players.json
           if ! git diff --cached --quiet; then
-            git commit -m 'Refresh verified Sleeper and podcast data'
+            git commit -m 'Refresh verified league, player and podcast data'
             git push
           fi
       - name: Configure GitHub Pages
@@ -66,7 +70,7 @@ jobs:
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
       - name: Surface source refresh failures
-        if: steps.feeds.outcome == 'failure'
+        if: steps.feeds.outcome == 'failure' || steps.players.outcome == 'failure'
         run: |
           echo "One or more feeds failed. Previous verified data retained; see the refresh step."
           exit 1
