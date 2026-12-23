@@ -1,1 +1,43 @@
-# phffl
+# PHFFL | The Race to Three — independent website
+
+This repository is a portable, static recreation of the verified PHFFL site as of December 22, 2026. It is independent of ChatGPT, its Sites runtime, subscriptions, and AI-generated updates. The original newspaper HTML and PDF, images, styling, homepage, owner profiles, archive, transaction records and podcast links are preserved.
+
+**Public repository and website.** On GitHub Free, free GitHub Pages requires a public repository. The repository contains public-source Sleeper account identifiers, the historic league data provided for the site, and the site's code/assets. There are no passwords, private account credentials or service tokens. The website requests search engines not index pages, but it is public and anyone with its URL may copy its contents. Do not add information that is intended to be private.
+
+## Initial setup
+
+1. Create a free GitHub account (https://github.com/signup), verify your email, and choose the username for the website URL.
+2. Create a **public** repository named `phffl`; put these unzipped files, including the hidden `.github/workflows/refresh.yml`, on its `main` branch. This is best done with Git so the workflow directory is not missed. Do not upload the zip as the only repository file.
+3. Open the repository's **Settings > Pages** and choose **GitHub Actions** as the publishing source. In **Settings > Actions > General**, ensure Actions are allowed and the workflow can write repository contents. No paid plan, payment method, API key, or domain is required.
+4. Open **Actions > Refresh and publish PHFFL > Run workflow**, select `main`, and wait for the first successful deployment.
+5. In the Pages settings use the actual published URL, normally `https://USERNAME.github.io/phffl/`. Verify the homepage, Press HTML/PDF, records, links, and live refresh status before handing the link to the league. Never delete or disable the previous hosted archive before the migration is verified.
+
+A scheduled run starts around **8:07 a.m. Central time every day**, including Wednesday; GitHub scheduling may start late. It retrieves Sleeper and podcast RSS directly from their public sources and verifies actual scored weeks, regular-season standings, and prior history. New Sleeper seasons are linked by the verified predecessor league ID and verified owner identity. The job saves the last known verified state in Git, deduplicates transactions and episodes, publishes the static website, and signals a failed feed so the commissioner can review. A daily commit keeps the public repo active; GitHub may disable scheduled workflows if a public repo is inactive for 60 days. Check Actions if updates stop. GitHub Actions standard runners and Pages are free for public repositories, subject to platform limits and terms.
+
+## Local verification and manual refresh
+
+Requires Node.js 22 or newer; no third-party npm dependencies.
+
+```sh
+node scripts/test.mjs
+node scripts/refresh.mjs
+node scripts/test.mjs
+python3 -m http.server 8000 --directory public
+```
+
+Open http://localhost:8000. For the latest automatic refresh, check the timestamp at the bottom of the homepage. The refresh script writes only `archive-data/state.json` and `public/data.json`; the workflow automatically publishes only the `public/` folder.
+
+## PHFFL Press remains manual
+
+The newspaper files in `public/issues/` are authored and published manually, never generated or modified by the scheduled job. To publish a future edition, add the HTML/PDF and any new supporting images, then update the press/archive listing and home-page Press tile in `public/app.js`. Commit the changes; the push triggers the publication workflow. There is no AI subscription or publishing dependency. Maintain the visible homepage branding and league rules as desired. Do not include API credentials in files or commits.
+
+## Data preservation
+
+- `archive-data/baseline.json`: original verified historical archive (2005 titles onward).
+- `archive-data/state.json`: initial verified source checkpoint plus updated seasons/episodes.
+- `public/data.json`: rendered data snapshot; contains 1,569 verified games, 22 owners, 122 podcast episodes, 447 transactions at migration, increasing as verified records arrive.
+- `public/issues/week-15.html` and `public/issues/week-15.pdf`: exact previous holiday edition files.
+- `scripts/refresh.mjs`: dependency-free updater; source failure preserves previous good data and rejects missing games/changed verified champions.
+- `scripts/test.mjs`: regression checks for historical preservation, outage handling, transaction preservation and all page routes.
+
+Sources: https://api.sleeper.app/v1/league/1354191741766348800 and https://anchor.fm/s/3433ef94/podcast/rss. GitHub Pages/Actions documentation: https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site and https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax.

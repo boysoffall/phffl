@@ -1,0 +1,63 @@
+name: Refresh and publish PHFFL
+on:
+  schedule:
+    - cron: '7 8 * * *'
+      timezone: 'America/Chicago'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'public/**'
+      - 'scripts/**'
+      - 'archive-data/**'
+      - '.github/workflows/refresh.yml'
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: phffl-data-and-pages
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test current archive
+        run: node scripts/test.mjs
+      - name: Refresh the Sleeper and podcast feeds
+        id: feeds
+        continue-on-error: true
+        run: node scripts/refresh.mjs
+      - name: Verify archive after refresh
+        run: node scripts/test.mjs
+      - name: Persist last known verified state
+        run: |
+          git config user.name 'PHFFL automated refresh'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add archive-data/state.json public/data.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Refresh verified Sleeper and podcast data'
+            git push
+          fi
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload website only
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: public
+      - name: Deploy website
+        id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Surface source refresh failures
+        if: steps.feeds.outcome == 'failure'
+        run: |
+          echo "One or more feeds failed. Previous verified data retained; see the refresh step."
+          exit 1
