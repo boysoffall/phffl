@@ -2,6 +2,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
+import {hallOfFame} from "./hall-of-fame.mjs";
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const read=async p=>JSON.parse(await fs.readFile(path.join(root,p),"utf8"));
 const write=async(p,v)=>{const dest=path.join(root,p);await fs.mkdir(path.dirname(dest),{recursive:true});await fs.writeFile(dest+".tmp",JSON.stringify(v)+"\n");await fs.rename(dest+".tmp",dest)};
@@ -73,14 +74,37 @@ export function sleeperSeason(data,year,weekly,map,players,meta={}){
  }
  return {year,source:"Sleeper",expected:games.length*2,rows,champion:title?.champion||null,titleRoster,errors:[]};
 }
-function canonical(p,meta){
- if(p[0].startsWith("s:")){const m=meta[p[0].slice(2)];if(m?.espn_id)return "e:"+m.espn_id;}
- return p[0];
+// Defense franchises have stable ESPN IDs, even when they relocate or change names.
+const defenseIds={ATL:1,BUF:2,CHI:3,CIN:4,CLE:5,DAL:6,DEN:7,DET:8,GB:9,TEN:10,IND:11,KC:12,LV:13,LAR:14,MIA:15,MIN:16,NE:17,NO:18,NYG:19,NYJ:20,PHI:21,ARI:22,PIT:23,LAC:24,SF:25,SEA:26,TB:27,WAS:28,CAR:29,JAX:30,BAL:33,HOU:34};
+const playerPos=(p,meta)=>{const m=p[0].startsWith("s:")?meta[p[0].slice(2)]:null;return m?.position==="DEF"?"D/ST":m?.position||p[2]||""};
+function buildCrosswalk(archives,meta){
+ const records=new Map();
+ for(const a of archives)for(const p of [...a.rows.flatMap(r=>r.starts),...(a.titleRoster||[])]){
+  const rec=records.get(p[0])||{id:p[0],names:new Set(),years:new Set(),position:playerPos(p,meta)};
+  rec.names.add(norm(p[1]));rec.years.add(a.year);if(!rec.position)rec.position=playerPos(p,meta);records.set(p[0],rec);
+ }
+ const map={},groups=new Map(),claimed=new Set();
+ for(const r of records.values())if(r.id.startsWith("s:")){
+  const id=r.id.slice(2),espn=meta[id]?.espn_id;
+  if(defenseIds[id])map[r.id]="e:-"+(16000+defenseIds[id]);
+  else if(espn){map[r.id]="e:"+espn;claimed.add(map[r.id])}
+ }
+ for(const r of records.values())if(r.position&&r.position!=="D/ST")for(const name of r.names){const k=r.position+"|"+name;const set=groups.get(k)||new Set();set.add(r);groups.set(k,set)}
+ // For IDs missing in Sleeper's crosswalk, use unique same-name/same-position
+ // matches across adjacent archive eras; leave any ambiguous name unmerged.
+ for(const group of groups.values()){
+  const es=[...group].filter(r=>r.id.startsWith("e:")),ss=[...group].filter(r=>r.id.startsWith("s:"));
+  if(es.length!==1||ss.length!==1)continue;
+  const [e]=es,[s]=ss;
+  if(map[s.id]||claimed.has(e.id)||Math.min(...s.years)-Math.max(...e.years)>2)continue;
+  map[s.id]=e.id;claimed.add(e.id);
+ }
+ return map;
 }
 export function aggregate(data,archives,meta={}){
- const results={},coverage=[];
+ const results={},coverage=[],crosswalk=buildCrosswalk(archives,meta);
  for(const a of archives.sort((a,b)=>a.year-b.year)){
-  const seen=new Set(), player=(p)=>{const id=canonical(p,meta),v=results[id]??={id,name:p[1],position:p[2]||"",seasons:{},titles:[],titleStarts:[],best:null};if(!v.position&&p[2])v.position=p[2];return v};
+  const seen=new Set(), player=(p)=>{const id=crosswalk[p[0]]||p[0],pos=playerPos(p,meta),v=results[id]??={id,name:p[1],position:pos,seasons:{},titles:[],titleStarts:[],best:null,aliases:[]};if(!v.position&&pos)v.position=pos;if(p[0]!==id&&!v.aliases.includes(p[0]))v.aliases.push(p[0]);if(pos==="D/ST"&&p[0]==="s:WAS")v.name="Commanders D/ST";return v};
   for(const r of a.rows){const key=r.week+"|"+r.owner;if(seen.has(key))throw Error("Duplicate player team-week");seen.add(key);
    for(const p of r.starts){const v=player(p),y=v.seasons[a.year]??={year:a.year,points:0,starts:0,w:0,l:0,t:0,owners:{},postPoints:0,postStarts:0,partial:0,best:null};const o=y.owners[r.owner]??={points:0,starts:0,w:0,l:0,t:0};
     for(const s of [y,o]){s.points=round(s.points+p[3]);s.starts++;s[r.result.toLowerCase()]++}
@@ -93,14 +117,13 @@ export function aggregate(data,archives,meta={}){
   for(const p of a.titleRoster||[]){const v=player(p);if(!v.titles.some(t=>t.year===a.year))v.titles.push({year:a.year,owner:a.champion})}
   coverage.push({year:a.year,source:a.source,expected:a.expected,recovered:seen.size,exact:a.rows.filter(r=>r.full).length,partial:a.rows.filter(r=>!r.full).length,errors:a.errors||[]});
  }
- // ESPN IDs from Sleeper metadata are the only cross-platform identity join.
- // Players without a verified crosswalk stay separate.
+ // Unique adjacent-era identities supplement the official IDs; ambiguous records stay separate.
  const players=Object.values(results).filter(p=>Object.keys(p.seasons).length||p.titles.length);
- return {asOf:new Date().toISOString(),coverage,players:players.sort((a,b)=>Object.values(b.seasons).reduce((s,y)=>s+y.points,0)-Object.values(a.seasons).reduce((s,y)=>s+y.points,0))};
+ return {asOf:new Date().toISOString(),coverage,identityCrosswalk:Object.keys(crosswalk).length,players:players.sort((a,b)=>Object.values(b.seasons).reduce((s,y)=>s+y.points,0)-Object.values(a.seasons).reduce((s,y)=>s+y.points,0))};
 }
 async function main(){
  const data=await read("public/data.json"),state=await read("archive-data/state.json"),names=await read("archive-data/player-names.json");
- let meta={};try{meta=await checked("https://api.sleeper.app/v1/players/nfl")}catch(e){console.log("Sleeper player identity crosswalk unavailable: "+e.message)}
+ const meta=await checked("https://api.sleeper.app/v1/players/nfl");if(!meta["4984"]?.espn_id)throw Error("Player identity crosswalk unavailable; preserving last verified archive");
  const archives=[],missing=[];
  for(let year=2010;year<=2022;year++){
   let a;try{a=await read("archive-data/player-lineups/espn-"+year+".json")}catch{}
@@ -124,7 +147,14 @@ async function main(){
   if(a)archives.push(a);else archives.push({year,source:"Sleeper",expected,rows:[],titleRoster:[],errors:["No saved lineup data"]});
  }
  const out=aggregate(data,archives,meta);if(!out.players.length)throw Error("No player records recovered");
+ const through=Math.max(...data.championships.filter(c=>c.season>=2010).map(c=>c.season));
+ const previous=await read("archive-data/hall-of-fame.json").catch(()=>({classes:[],members:[]}));
+ for(const m of previous.members||[]){const p=out.players.find(p=>p.id===m.id||p.aliases?.includes(m.id));if(p)m.id=p.id}
+ const completed=archives.filter(a=>a.year<=through);
+ const ready=completed.length===through-2009&&completed.every(a=>a.rows.length===a.expected&&a.expected>0&&a.titleRoster?.length);
+ out.hallOfFame=hallOfFame(out.players,through,previous,ready);
  await write("public/players.json",out);
+ await write("archive-data/hall-of-fame.json",{classes:out.hallOfFame.classes,members:out.hallOfFame.members});
  console.log("Player archive",out.players.length,"players;",out.coverage.map(c=>c.year+":"+c.recovered+"/"+c.expected).join(", "));
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))await main();

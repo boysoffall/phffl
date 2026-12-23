@@ -24,7 +24,7 @@ assert.throws(()=>checkLeague(state.league,missing),/disappeared/);
 const tx=structuredClone(state.league);tx.years[tx.latestYear].transactions=[];
 assert.equal(checkLeague(state.league,tx).years[tx.latestYear].transactions.length,state.league.years[tx.latestYear].transactions.length);
 const app=await fs.readFile(new URL("../public/app.js",import.meta.url),"utf8");
-const ctx=vm.createContext({document:{querySelector:()=>({addEventListener(){}}),querySelectorAll:()=>[]},window:{addEventListener(){}},fetch:()=>new Promise(()=>{}),console,Intl,Date,URL,location:{hash:"#home"},history:{replaceState(){}}});
+const ctx=vm.createContext({document:{querySelector:()=>({addEventListener(){}}),querySelectorAll:()=>[],addEventListener(){}},window:{addEventListener(){}},fetch:()=>new Promise(()=>{}),console,Intl,Date,URL,location:{hash:"#home"},history:{replaceState(){}}});
 vm.runInContext(app,ctx);ctx.testData=data;vm.runInContext("D=testData",ctx);
 for(const page of ["home","seasons","champions","owners","divisions","rivalry","recordBook","podcast","press","sources","transactions"])assert.ok(vm.runInContext(page+"()",ctx).length>30,page);
 const divisions=vm.runInContext("divisionStats(D.games,divisionAlignment())",ctx);
@@ -45,3 +45,23 @@ assert.ok(vm.runInContext("divisions()",ctx).includes("gridiron-go-rillas.jpg"))
 assert.ok(vm.runInContext("home()",ctx).includes("Power House"));
 assert.ok(vm.runInContext("divisions()",ctx).includes("division"));
 console.log("Archive intact; outage and missing-data protection, and all page render tests passed. Public Pages version intentionally has no login.");
+
+import {hallOfFame} from "./hall-of-fame.mjs";
+const playerData=await load("public/players.json");
+ctx.testPlayers=playerData;vm.runInContext("P=testPlayers",ctx);
+assert.ok(vm.runInContext("playersPage()",ctx).includes("Championships won"));
+assert.ok(vm.runInContext("playersPage()",ctx).includes("The Gold Jacket Club")||vm.runInContext("playersPage()",ctx).includes("THE GOLD JACKET CLUB"));
+assert.ok(vm.runInContext("playerProfile(P.players[0].id)",ctx).includes("Championships won"));
+if(playerData.hallOfFame){
+ const h=playerData.hallOfFame;
+ assert.ok(h.members.length>0);
+ assert.equal(new Set(h.members.map(m=>m.id)).size,h.members.length);
+ assert.ok(h.members.every(m=>playerData.players.some(p=>p.id===m.id)));
+ assert.deepEqual(hallOfFame(playerData.players,h.through,h).members,h.members);
+ assert.equal(h.members.length,h.classes.reduce((n,c)=>n+c.inducted,0));
+ assert.ok(h.candidates.every(c=>c.starts>=40&&c.score>=0&&c.score<=100));
+ assert.ok(h.candidates.every((c,i)=>!i||h.candidates[i-1].score>=c.score));
+ assert.ok(playerData.coverage.filter(c=>c.year<=2022).every(c=>c.recovered===c.expected));
+ assert.ok(playerData.players.filter(p=>p.name==="Ja'Marr Chase").length===1);
+}
+console.log("Player archive, championship column, and permanent Hall of Fame tests passed.");
