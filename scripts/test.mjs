@@ -331,10 +331,12 @@ assert.ok(!Object.hasOwn(config.settings,"private_token")&&!Object.hasOwn(config
 assert.equal(leagueRules({},config),config);
 const constitutionHtml=vm.runInContext("constitution()",ctx);
 assert.ok(constitutionHtml.includes("Tropical Sno")&&constitutionHtml.includes("League economics")&&constitutionHtml.includes("Sleeper configuration")&&constitutionHtml.includes("Passing touchdown")&&constitutionHtml.includes("require commissioner confirmation")&&constitutionHtml.includes("Chapter III begins"));
+for(const value of ["$100","$75","$25","$300","$540 + $120 = $660","$225","$135","Dirty Dan","Waiver Wire Wednesday","8:00 p.m.","approved 2026 poll results"])assert.ok(constitutionHtml.includes(value),value);
+assert.ok(vm.runInContext("dynastyPage()",ctx).includes("$300 in a 12-owner league"));
 const navHtml=await fs.readFile(new URL("../public/index.html",import.meta.url),"utf8");
 const navLinks=navHtml.match(/<div id="nav-links">([\s\S]*?)<\/div>/)[1].match(/<a href=/g);
 assert.equal(navLinks.length,14);
-assert.ok(navHtml.includes('href="#constitution"')&&navHtml.includes('app.js?v=constitution-1'));
+assert.ok(navHtml.includes('href="#constitution"')&&navHtml.includes('app.js?v=constitution-poll-2026'));
 ctx.testConfig=config;vm.runInContext("D.sync.leagueRules=testConfig",ctx);
 assert.ok(vm.runInContext("constitution()",ctx).includes("3 rounds"));
 vm.runInContext("delete D.sync.leagueRules",ctx);
