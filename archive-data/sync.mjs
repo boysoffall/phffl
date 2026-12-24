@@ -80,13 +80,63 @@ function placement(bracket,ownerMap,games,playoffStart){
 }
 const bracketView=(xs,ownerMap)=>Array.isArray(xs)?xs.map(m=>({round:m.r,place:m.p??null,team1:ownerMap[m.t1]?.owner||null,team2:ownerMap[m.t2]?.owner||null,winner:ownerMap[m.w]?.owner||null,loser:ownerMap[m.l]?.owner||null})):[];
 
-function normalizeTransactions(raw,year,ownerMap,players){
-  let tx=new Map();
+// Sleeper can place offseason activity in round 0 or 1; scan through the NFL postseason.
+export const TRANSACTION_ROUNDS=Array.from({length:23},(_,i)=>i);
+export function normalizeTransactions(raw,year,ownerMap,players){
+  const tx=new Map(),name=id=>ownerMap[id]?.owner||"Unknown roster";
   const player=id=>players[id]||(/^[A-Z]{2,3}$/.test(id)?id+" D/ST":"Player #"+id);
   for(const t of raw){if(t.status!=="complete"||!t.transaction_id)continue;
-    const movement=(v)=>Object.entries(v||{}).map(([id,r])=>({player:player(id),owner:ownerMap[r]?.owner||"Unknown roster"}));
-    tx.set(t.transaction_id,{id:t.transaction_id,year,week:num(t.leg),date:safeDate(t.status_updated||t.created),type:t.type||"transaction",owners:(t.roster_ids||[]).map(r=>ownerMap[r]?.owner||"Unknown roster"),adds:movement(t.adds),drops:movement(t.drops),picks:(t.draft_picks||[]).map(p=>({season:str(p.season),round:p.round,originalOwner:ownerMap[p.roster_id]?.owner||"Unknown roster",from:ownerMap[p.previous_owner_id]?.owner||"Unknown roster",to:ownerMap[p.owner_id]?.owner||"Unknown roster"}))});
-  }return [...tx.values()].sort((a,b)=>b.date.localeCompare(a.date));
+    const movement=v=>Object.entries(v||{}).map(([id,r])=>({player:player(id),playerId:id,owner:name(r)}));
+    const adds=movement(t.adds),drops=movement(t.drops);
+    const picks=(t.draft_picks||[]).map(p=>({season:str(p.season),round:p.round,originalOwner:name(p.roster_id),from:name(p.previous_owner_id),to:name(p.owner_id)}));
+    const faab=(t.waiver_budget||[]).map(p=>({from:name(p.sender),to:name(p.receiver),amount:p.amount}));
+    const owners=[...new Set([...(t.roster_ids||[]).map(name),...adds.map(a=>a.owner),...drops.map(a=>a.owner),...picks.flatMap(p=>[p.from,p.to]),...faab.flatMap(p=>[p.from,p.to])])];
+    tx.set(t.transaction_id,{id:t.transaction_id,year,week:num(t.leg),date:safeDate(t.status_updated||t.created),type:t.type||"transaction",owners,adds,drops,picks,faab});
+  }
+  return [...tx.values()].sort(bydate);
+}
+// Backfill only trade records for archived Sleeper years not already in the live
+// season snapshots. Team identities come from the verified season standings, not
+// today's roster IDs. This never replaces any game, championship or owner record.
+export async function backfillSleeperTrades(base,prior,knownIds,players,fetchJson){
+  const years=prior?.years||{},saved={...prior?.historicalTrades};
+  const seasons=base.seasons.filter(s=>s.platform==="Sleeper"&&!years[num(s.season)]);
+  for(const year of [...new Set(seasons.map(s=>num(s.season)))].sort((a,b)=>a-b)){
+    const rows=seasons.filter(s=>num(s.season)===year);
+    if(saved[year]?.status==="verified"&&TRANSACTION_ROUNDS.every(w=>saved[year].rounds?.includes(w)))continue;
+    try{
+      const ids=[...new Set(rows.map(s=>String(s.source_url||"").match(/^https:\/\/api\.sleeper\.app\/v1\/league\/(\d+)\/rosters$/)?.[1]))];
+      invariant(ids.length===1&&ids[0],"Missing verified Sleeper league ID");
+      const id=ids[0],root=ROOT+"/league/"+id;
+      const [league,users,rosters]=await Promise.all([fetchJson(root),fetchJson(root+"/users"),fetchJson(root+"/rosters")]);
+      invariant(league?.league_id===id&&num(league.season)===year&&league.sport==="nfl"&&league.status==="complete","Historical league identity or season status not verified");
+      invariant(Array.isArray(users)&&Array.isArray(rosters)&&rosters.length===rows.length&&rosters.length===num(league.settings?.num_teams),"Incomplete historical roster data");
+      const userMap=new Map(users.map(u=>[u.user_id,u]));
+      const byUsername=new Map(rows.map(r=>[String(r.sleeper_username||"").toLowerCase(),r.owner]));
+      const verifiedOwners=new Set(rows.map(r=>r.owner)),ownerMap={};
+      for(const r of rosters){
+        const u=userMap.get(r.owner_id);
+        invariant(u?.display_name,"Historical roster has no identified owner");
+        const historic=byUsername.get(u.display_name.toLowerCase()),known=knownIds[u.user_id]||prior?.identities?.[u.user_id];
+        invariant(!(historic&&known&&historic!==known),"Historical owner identity conflict");
+        const owner=historic||known;
+        invariant(verifiedOwners.has(owner),"Historical owner does not match verified standings: "+u.display_name);
+        ownerMap[r.roster_id]={owner};
+      }
+      invariant(new Set(Object.values(ownerMap).map(x=>x.owner)).size===verifiedOwners.size,"Historical owner mapping incomplete");
+      const raw=await batches(TRANSACTION_ROUNDS,6,w=>fetchJson(root+"/transactions/"+w));
+      invariant(raw.every(Array.isArray),"Incomplete historical transaction source");
+      const transactions=normalizeTransactions(raw.flat().filter(t=>t.type==="trade"),year,ownerMap,players);
+      invariant(transactions.every(t=>t.owners.length>=2&&t.owners.every(o=>verifiedOwners.has(o))&&t.picks.every(p=>verifiedOwners.has(p.originalOwner))),"Unmapped party or pick in historical trades");
+      const merged=new Map((saved[year]?.transactions||[]).map(t=>[t.id,t]));
+      for(const t of transactions)merged.set(t.id,t);
+      saved[year]={year,leagueId:id,status:"verified",rounds:[...TRANSACTION_ROUNDS],checkedAt:new Date().toISOString(),transactions:[...merged.values()].sort(bydate)};
+    }catch(e){
+      // Preserve any earlier verified transaction rows; retry failed archive requests on the next run.
+      saved[year]={...saved[year],year,status:"retry",error:String(e.message||e).slice(0,180),transactions:saved[year]?.transactions||[]};
+    }
+  }
+  return saved;
 }
 export async function refreshLeague(prior,base,knownIds,players,fetcher=fetch){
   const fetchJson=url=>loadUrl(url,fetcher);
@@ -133,8 +183,7 @@ export async function refreshLeague(prior,base,knownIds,players,fetcher=fetch){
     }));
     // Per-year historical checks reject missing/replayed weeks and incorrectly-paired scores.
     standingsReconcile(games,rosters,map);
-    const lastTxWeek=Math.max(last,1,Math.min(18,year===num(nfl.season)?num(nfl.week):0));
-    const txWeeks=interval(lastTxWeek);
+    const txWeeks=TRANSACTION_ROUNDS;
     const txResults=await batches(txWeeks,6,async w=>await fetchJson(endpoint+"/transactions/"+w));
     invariant(txResults.every(Array.isArray),"Incomplete transaction source");
     const transactions=normalizeTransactions(txResults.flat(),year,map,players);
@@ -174,7 +223,7 @@ export async function refreshLeague(prior,base,knownIds,players,fetcher=fetch){
         if(order.length===rosters.length&&new Set(order.map(o=>o.owner)).size===rosters.length&&order.every((o,i)=>o.owner&&o.slot===i+1))draftOrder=order;
       }catch{/* The commissioner may not have configured the draft yet. */}
     }
-    return {leagueId:id,year,status:league.status,seasonStatus,lastScoredWeek:last,playoffStart,ownerMap:map,seasons,coverage,games,championship,transactions,bracket,upcoming,draftOrder,updatedAt:new Date().toISOString()};
+    return {leagueId:id,year,status:league.status,seasonStatus,lastScoredWeek:last,playoffStart,ownerMap:map,seasons,coverage,games,championship,transactions,transactionRounds:[...txWeeks],bracket,upcoming,draftOrder,updatedAt:new Date().toISOString()};
   }
   const snap=await seasonSnapshot(league,oldYears[year]);
   let years={...oldYears,[year]:snap};
@@ -186,7 +235,8 @@ export async function refreshLeague(prior,base,knownIds,players,fetcher=fetch){
     catch{/* Incomplete preseason roster will be retried. Continue showing completed chapter. */}
   }
   const identities={...knownIds,...prior?.identities};for(const x of Object.values(latest.ownerMap))identities[x.userId]=x.owner;
-  return {leagueId:latest.leagueId,latestYear:latest.year,years,identities,updatedAt:new Date().toISOString()};
+  const historicalTrades=await backfillSleeperTrades(base,{...prior,years},knownIds,players,fetchJson);
+  return {leagueId:latest.leagueId,latestYear:latest.year,years,identities,historicalTrades,updatedAt:new Date().toISOString()};
 }
 export function materialize(base,league,podcast,status){
   const d=JSON.parse(JSON.stringify(base)), snapshots=Object.values(league?.years||{}), active=snapshots.find(s=>s.year===league?.latestYear), updatedYears=new Set(snapshots.map(s=>s.year));
@@ -208,6 +258,6 @@ export function materialize(base,league,podcast,status){
   }
   if(podcast?.episodes)d.podcast.episodes=podcast.episodes;
   d.asOf=[league?.updatedAt,podcast?.updatedAt].filter(Boolean).sort().at(-1)||base.asOf;
-  d.sync={leagueUpdatedAt:league?.updatedAt||null,podcastUpdatedAt:podcast?.updatedAt||null,lastAttemptAt:status?.at||null,errors:status?.errors||{},latestYear:active?.year||2026,lastScoredWeek:active?.lastScoredWeek??15,seasonStatus:active?.seasonStatus||"Regular season complete; playoffs underway",playoffStart:active?.playoffStart||15,bracket:active?.bracket||null,upcoming:active?.upcoming||[],draftOrder:active?.draftOrder||[],previousToiletWinner:d.seasons.find(s=>Number(s.season)===(active?.year||2026)-1&&Number(s.consolation_bracket_place)===1)?.owner||null,championship:active?.championship||null,historicalDivisionAlignment:Object.fromEntries([...snapshots].sort((a,b)=>a.year-b.year).flatMap(s=>Object.values(s.ownerMap||{}).filter(o=>o.division===1||o.division===2).map(o=>[o.owner,o.division]))),divisionAlignment:active?Object.fromEntries(Object.values(active.ownerMap).filter(o=>o.division===1||o.division===2).map(o=>[o.owner,o.division])):{},transactions:snapshots.flatMap(s=>s.transactions||[]).sort((a,b)=>b.date.localeCompare(a.date))};
+  d.sync={leagueUpdatedAt:league?.updatedAt||null,podcastUpdatedAt:podcast?.updatedAt||null,lastAttemptAt:status?.at||null,errors:status?.errors||{},latestYear:active?.year||2026,lastScoredWeek:active?.lastScoredWeek??15,seasonStatus:active?.seasonStatus||"Regular season complete; playoffs underway",playoffStart:active?.playoffStart||15,bracket:active?.bracket||null,upcoming:active?.upcoming||[],draftOrder:active?.draftOrder||[],previousToiletWinner:d.seasons.find(s=>Number(s.season)===(active?.year||2026)-1&&Number(s.consolation_bracket_place)===1)?.owner||null,championship:active?.championship||null,historicalDivisionAlignment:Object.fromEntries([...snapshots].sort((a,b)=>a.year-b.year).flatMap(s=>Object.values(s.ownerMap||{}).filter(o=>o.division===1||o.division===2).map(o=>[o.owner,o.division]))),divisionAlignment:active?Object.fromEntries(Object.values(active.ownerMap).filter(o=>o.division===1||o.division===2).map(o=>[o.owner,o.division])):{},transactions:[...new Map([...Object.values(league?.historicalTrades||{}).flatMap(s=>s.transactions||[]),...snapshots.flatMap(s=>s.transactions||[])].map(t=>[t.id,t])).values()].sort(bydate),transactionCoverage:[...new Map([...Object.values(league?.historicalTrades||{}).map(s=>[s.year,{year:s.year,scope:"Trades only",status:s.status,rounds:s.rounds||[],checkedAt:s.checkedAt||null}]),...snapshots.map(s=>[s.year,{year:s.year,scope:"All moves",status:s.transactionRounds?.length===TRANSACTION_ROUNDS.length?"verified":"partial",rounds:s.transactionRounds||[],checkedAt:s.updatedAt}])]).values()].sort((a,b)=>a.year-b.year)};
   return d;
 }

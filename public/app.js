@@ -1,5 +1,5 @@
 "use strict";
-let D, route="home", state={year:"2026",ownerFilter:"current",ownerQuery:"",gameA:"Taylor Conlon",gameB:"Tom Beenken",gameYear:"all",phase:"Regular",podYear:"all",podQuery:"",podLimit:24,recordsYear:"all",txType:"all",txYear:"all",txQuery:"",txLimit:50,divisionYear:"all",divisionPhase:"all",divisionScope:"historical"};
+let D, route="home", state={year:"2026",ownerFilter:"current",ownerQuery:"",gameA:"Taylor Conlon",gameB:"Tom Beenken",gameYear:"all",phase:"Regular",podYear:"all",podQuery:"",podLimit:24,recordsYear:"all",txType:"trade",txYear:"all",txOwner:"all",txQuery:"",txLimit:50,divisionYear:"all",divisionPhase:"all",divisionScope:"historical"};
 const main=document.querySelector("#main");
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=(v,n=2)=>v==null||v===""?"—":Number(v).toLocaleString("en-US",{maximumFractionDigits:n,minimumFractionDigits:n===2?2:0});
@@ -285,12 +285,46 @@ function sources(){return heading("Data dictionary","The fine print","Real leagu
 sec("Game-level coverage",table([["Season"],["Regular",1],["Postseason",1],["W–L reconciliation"]],D.coverage.map(c=>[c.year,c.regular,c.postseason,c.reconciled?'<strong class="win">Matches standings</strong>':'Check source'])))+
 sec("Methodology",'<div class="card">'+Object.entries(D.notes).map(([k,v])=>'<h3 style="margin-top:14px">'+esc(k)+'</h3><p>'+esc(v)+'</p>').join("")+'<p>Game-level statistics use only paired scores. Weekly and career points are not normalized across scoring eras. The archive refresh reads Sleeper and the published RSS feed daily when the scheduled task succeeds; only last-scored weeks appear in all-time results. Newspaper issues are published only when the commissioner requests a new edition.</p></div>')
 }
+// Count each completed deal once per owner and each unordered pair of participants once.
+function tradeStats(trades){
+ const deals=[...new Map(trades.filter(t=>t.type==="trade").map(t=>[t.id,t])).values()],owners=new Map(),pairs=new Map(),byYear={};
+ for(const t of deals){
+  const involved=[...new Set(t.owners||[])].filter(n=>n&&n!=="Unknown roster").sort();
+  byYear[t.year]=(byYear[t.year]||0)+1;
+  for(const name of involved){
+   if(!owners.has(name))owners.set(name,{name,count:0,partners:{}});
+   const o=owners.get(name);o.count++;
+   for(const other of involved)if(other!==name)o.partners[other]=(o.partners[other]||0)+1;
+  }
+  for(let i=0;i<involved.length;i++)for(let j=i+1;j<involved.length;j++){
+   const names=[involved[i],involved[j]],key=JSON.stringify(names),pair=pairs.get(key)||{names,count:0};pair.count++;pairs.set(key,pair);
+  }
+ }
+ const rank=(a,b)=>b.count-a.count||a.name.localeCompare(b.name);
+ return {total:deals.length,owners:[...owners.values()].map(o=>({...o,topPartners:Object.entries(o.partners).map(([name,count])=>({name,count})).sort(rank)})).sort(rank),pairs:[...pairs.values()].sort((a,b)=>b.count-a.count||a.names.join(" ").localeCompare(b.names.join(" "))),byYear};
+}
+function tradeReceipt(t,owner){
+ const assets=(t.adds||[]).filter(a=>a.owner===owner).map(a=>{const from=(t.drops||[]).find(d=>a.playerId?d.playerId===a.playerId:d.player===a.player)?.owner;return '<li><strong>'+esc(a.player)+'</strong>'+(from&&from!==owner?'<small>From '+esc(from)+'</small>':'')+'</li>'});
+ for(const p of t.picks||[])if(p.to===owner)assets.push('<li><strong>'+esc(p.season)+' round '+esc(p.round)+' pick</strong><small>Original pick: '+esc(p.originalOwner)+' · From '+esc(p.from)+'</small></li>');
+ for(const f of t.faab||[])if(f.to===owner)assets.push('<li><strong>$'+esc(f.amount)+' FAAB</strong><small>From '+esc(f.from)+'</small></li>');
+ return '<div class="trade-side"><h4>'+ol(owner)+'</h4><span class="mini muted">RECEIVED</span>'+(assets.length?'<ul>'+assets.join("")+'</ul>':'<p class="mini muted">No incoming asset recorded</p>')+'</div>';
+}
 function transactions(){
- const all=D.sync?.transactions||[], years=[...new Set(all.map(t=>String(t.year)))],q=state.txQuery.toLowerCase().trim(),filter=all.filter(t=>(state.txYear==="all"||String(t.year)===state.txYear)&&(state.txType==="all"||t.type===state.txType)&&JSON.stringify(t).toLowerCase().includes(q)),label=t=>({trade:"Trade",waiver:"Waiver",free_agent:"Free agent"}[t.type]||t.type),move=(items,kind)=>items.map(x=>'<li><strong>'+esc(x.player)+'</strong> '+kind+' '+ol(x.owner)+'</li>').join(""),picks=t=>t.picks.map(x=>'<li>'+esc(x.season)+" round "+esc(x.round)+" pick ("+esc(x.originalOwner)+") from "+esc(x.from)+" to "+esc(x.to)+'</li>').join("");
- return heading("The transaction wire","League moves","Every completed move recovered from the linked Sleeper season. Filter for trades, waivers or free agent pickups.")+
- '<div class="controls">'+select("txType","Type",[["all","All moves"],["trade","Trades"],["waiver","Waivers"],["free_agent","Free agents"]],state.txType)+select("txYear","Season",[["all","All covered years"],...years.map(y=>[y,y])],state.txYear)+search("txQuery","Find a player or owner",state.txQuery,"Search moves…")+'</div><p class="mini muted">'+filter.length+' completed moves · '+esc(updatedTime(D.sync?.leagueUpdatedAt))+'</p>'+
- (filter.length?'<div class="transaction-list">'+filter.slice(0,state.txLimit).map(t=>'<article class="card transaction"><div><span class="eyebrow">'+esc(label(t))+'</span><h3>'+esc(t.owners.join(" · ")||"League transaction")+'</h3><small class="muted">'+esc(t.year+" W"+t.week+" · "+updatedTime(t.date))+'</small><ul>'+move(t.adds,"to")+move(t.drops,"dropped by")+picks(t)+'</ul></div></article>').join("")+'</div>':'<p class="note">No matching transactions in the refreshed archive.</p>')+
- (filter.length>state.txLimit?'<div class="buttons"><button class="btn" id="moreTx">Show more moves</button></div>':'')+'<p class="note">Transactions are shown separately from official completed game results. New player names not in the player directory are labeled with their Sleeper ID.</p>';
+ const all=D.sync?.transactions||[],cov=D.sync?.transactionCoverage||[],years=[...new Set([...all.map(t=>String(t.year)),...cov.map(c=>String(c.year))])].sort((a,b)=>Number(b)-Number(a)),q=state.txQuery.toLowerCase().trim(),inYear=t=>state.txYear==="all"||String(t.year)===state.txYear,st=tradeStats(all.filter(inYear)),global=tradeStats(all),filter=all.filter(t=>inYear(t)&&(state.txType==="all"||t.type===state.txType)&&(state.txOwner==="all"||t.owners?.includes(state.txOwner))&&JSON.stringify(t).toLowerCase().includes(q)),label=t=>({trade:"Trade",waiver:"Waiver",free_agent:"Free agent"}[t.type]||t.type),move=(items,kind)=>(items||[]).map(x=>'<li><strong>'+esc(x.player)+'</strong> '+kind+' '+ol(x.owner)+'</li>').join(""),picks=t=>(t.picks||[]).map(x=>'<li>'+esc(x.season)+" round "+esc(x.round)+" pick ("+esc(x.originalOwner)+") from "+esc(x.from)+" to "+esc(x.to)+'</li>').join("");
+ const leaders=st.owners.filter(o=>o.count===st.owners[0]?.count),pairs=st.pairs.filter(p=>p.count===st.pairs[0]?.count),first=years.at(-1)||"2023",latest=years[0]||latestYear(),era=first===String(latest)?first:first+"–"+latest;
+ const summary='<div class="trade-summary">'+stat(st.total,"Completed trades",state.txYear==="all"?era+" · Sleeper":state.txYear+" season",true)+stat(leaders[0]?.count??0,"Most trades",leaders.map(o=>o.name).join(" · ")||"No trades")+stat(pairs[0]?.count??0,"Most frequent pairing",pairs.map(p=>p.names.join(" & ")).join(" · ")||"No deals")+'</div>';
+ const partnerLabel=o=>{const top=o.topPartners.filter(p=>p.count===o.topPartners[0]?.count);return top.length?top.map(p=>ol(p.name)).join(" / ")+' <small>'+top[0].count+' shared '+(top[0].count===1?"deal":"deals")+'</small>':"—"};
+ const rows=st.owners.map((o,i)=>[i===0||st.owners[i-1].count!==o.count?String(i+1):"=",ol(o.name),'<strong>'+o.count+'</strong>',partnerLabel(o)]);
+ const history=years.map(y=>'<div><strong>'+esc(y)+'</strong><span>'+esc(global.byYear[y]||0)+' trades</span></div>').join("");
+ const coverage=cov.length?table([["Season"],["Archive"],["Status"]],cov.map(c=>[esc(c.year),esc(c.scope),c.status==="verified"?'<strong class="win">Verified</strong>':esc(c.status==="retry"?"Retry pending":"Partial")])):'<p>Historical trade backfill pending.</p>';
+ return heading("PHFFL · The transaction wire","Trade Center","Every completed trade recovered from Sleeper, including players, draft picks and FAAB recorded in each deal. See who makes moves — and who keeps calling the same GM.")+
+ '<div class="trade-year-strip">'+history+'</div>'+
+ '<div class="controls">'+select("txYear","Season",allYears(years),state.txYear)+'</div>'+summary+
+ sec("The dealmakers",'<p class="mini muted">Ranked by completed trades in the selected season or all Sleeper seasons. Each owner in a multi-team trade receives one deal; each participating pair receives one shared deal. Former owners are credited for their own moves.</p>'+(rows.length?table([["Rank"],["Owner"],["Trades",1],["Most frequent partner"]],rows):'<p class="note">No completed trades in this season.</p>'))+
+ sec("Trade archive",'<div class="controls">'+select("txType","Type",[["trade","Trades"],["all","All moves"],["waiver","Waivers"],["free_agent","Free agents"]],state.txType)+select("txOwner","Owner",[["all","All owners"],...global.owners.map(o=>[o.name,o.name]).sort((a,b)=>a[0].localeCompare(b[0]))],state.txOwner)+search("txQuery","Find a player or asset",state.txQuery,"Search moves…")+'</div><p class="mini muted">'+filter.length+' matching completed '+(state.txType==="trade"?"trades":"moves")+' · Refreshed '+esc(updatedTime(D.sync?.leagueUpdatedAt))+'</p>'+
+ (filter.length?'<div class="transaction-list">'+filter.slice(0,state.txLimit).map(t=>'<article class="card transaction"><div><span class="eyebrow">'+esc(label(t))+'</span><h3>'+esc(t.owners.join(" · ")||"League transaction")+'</h3><small class="muted">'+esc(t.year+(t.week===0?" Offseason":" · W"+t.week)+" · "+updatedTime(t.date))+'</small>'+(t.type==="trade"?'<div class="trade-receipts">'+t.owners.map(o=>tradeReceipt(t,o)).join("")+'</div>':'<ul>'+move(t.adds,"to")+move(t.drops,"dropped by")+picks(t)+'</ul>')+'</div></article>').join("")+'</div>':'<p class="note">No matching transactions in the refreshed archive.</p>')+
+ (filter.length>state.txLimit?'<div class="buttons"><button class="btn" id="moreTx">Show more moves</button></div>':''))+
+ '<details class="card trade-coverage"><summary>Data coverage &amp; scoring notes</summary>'+coverage+'<p class="mini muted">Historical seasons include completed Sleeper trades only; live-season archives also include recorded waivers and free-agent moves. No ESPN trades or offline rookie-pick records have been inferred. Pick details show original ownership and the recorded transfer, not which player was eventually drafted. New or unavailable player names may appear as Sleeper IDs. Draft pick assets are separate from completed game results; no retrospective trade grades are assigned.</p></details>';
 }
 let P=null;
 Object.assign(state,{playerQuery:"",playerEra:"all",playerPosition:"all",playerSort:"score",playerView:"hof",playerOutlook:"all",playerLimit:50});

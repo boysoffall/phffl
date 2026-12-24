@@ -26,6 +26,14 @@ export function checkLeague(prior,next) {
   for(const t of n.transactions||[])moves.set(t.id,t);
   n.transactions=[...moves.values()].sort((a,b)=>b.date.localeCompare(a.date));
  }
+ // Retain verified deals even if a historical season temporarily returns fewer transactions.
+ const history={...next.historicalTrades};
+ for(const [year,old] of Object.entries(prior.historicalTrades||{})){
+  const n=history[year]||old,moves=new Map((old.transactions||[]).map(t=>[t.id,t]));
+  for(const t of n.transactions||[])moves.set(t.id,t);
+  history[year]={...n,transactions:[...moves.values()].sort((a,b)=>b.date.localeCompare(a.date))};
+ }
+ next.historicalTrades=history;
  return next;
 }
 export async function updateState(base,state,known,players,fetcher=fetch){

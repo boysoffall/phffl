@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import vm from "node:vm";
 import {updateState,checkLeague} from "./refresh.mjs";
-import {materialize} from "../archive-data/sync.mjs";
+import {materialize,normalizeTransactions,backfillSleeperTrades,TRANSACTION_ROUNDS} from "../archive-data/sync.mjs";
 const load=async p=>JSON.parse(await fs.readFile(new URL("../"+p,import.meta.url),"utf8"));
 const [base,state,known,players,data]=await Promise.all(["archive-data/baseline.json","archive-data/state.json","archive-data/owner-ids.json","archive-data/player-names.json","public/data.json"].map(load));
 const render=materialize(base,state.league,state.podcast,state.status);
@@ -167,3 +167,38 @@ if(playerData.championshipLineups){
  assert.ok(vm.runInContext("dynastyDetail(2)",ctx).includes("Individual explosions"));
 }
 console.log("Chapter reset, chapter winners, closed-chapter records, title lineups and owner-specific player scoring passed.");
+
+// Trade archive: verify deal identity, actual historic owner, pick and budget transfers.
+const fixture={transaction_id:"test-trade",type:"trade",status:"complete",leg:1,created:1700000000000,roster_ids:[1,2,3],adds:{"100":2},drops:{"100":1},draft_picks:[{season:"2025",round:1,roster_id:3,previous_owner_id:2,owner_id:1}],waiver_budget:[{sender:1,receiver:3,amount:15}]};
+const map={1:{owner:"Sam Harvey"},2:{owner:"Jake Meyer"},3:{owner:"Taylor Conlon"}};
+const normalized=normalizeTransactions([fixture,fixture,{...fixture,transaction_id:"pending",status:"pending"}],2023,map,{"100":"Test Player"});
+assert.equal(normalized.length,1);
+assert.deepEqual(normalized[0].owners,["Sam Harvey","Jake Meyer","Taylor Conlon"]);
+assert.deepEqual(normalized[0].picks[0],{season:"2025",round:1,originalOwner:"Taylor Conlon",from:"Jake Meyer",to:"Sam Harvey"});
+assert.deepEqual(normalized[0].faab,[{from:"Sam Harvey",to:"Taylor Conlon",amount:15}]);
+ctx.fixtureDeals=normalized;
+const fstats=JSON.parse(vm.runInContext("JSON.stringify(tradeStats(fixtureDeals))",ctx));
+assert.equal(fstats.total,1);assert.equal(fstats.owners.length,3);assert.ok(fstats.owners.every(o=>o.count===1&&o.topPartners.length===2));assert.equal(fstats.pairs.length,3);
+const archivedBase={seasons:Object.entries(map).map(([id,o])=>({season:"2023",platform:"Sleeper",owner:o.owner,sleeper_username:"user"+id,source_url:"https://api.sleeper.app/v1/league/123/rosters"}))};
+let checked=[];
+const mock=async url=>{
+ if(url.endsWith("/users"))return Object.keys(map).map(id=>({user_id:id,display_name:"user"+id}));
+ if(url.endsWith("/rosters"))return Object.keys(map).map(id=>({owner_id:id,roster_id:Number(id)}));
+ if(url.includes("/transactions/")){const w=Number(url.split("/").at(-1));checked.push(w);return w===0?[fixture]:[];}
+ return {league_id:"123",season:"2023",sport:"nfl",status:"complete",settings:{num_teams:3}};
+};
+const backfill=await backfillSleeperTrades(archivedBase,{}, {}, {"100":"Test Player"},mock);
+assert.equal(backfill[2023].status,"verified");assert.deepEqual(checked.sort((a,b)=>a-b),TRANSACTION_ROUNDS);assert.equal(backfill[2023].transactions.length,1);
+const retry=await backfillSleeperTrades(archivedBase,{historicalTrades:{2023:{...backfill[2023],status:"retry"}}},{},{},async()=>{throw Error("outage")});
+assert.equal(retry[2023].status,"retry");assert.deepEqual(retry[2023].transactions,backfill[2023].transactions);
+assert.equal(new Set(data.sync.transactions.map(t=>t.id)).size,data.sync.transactions.length);
+const totals={2023:28,2024:29,2025:27};
+for(const c of data.sync.transactionCoverage||[])if(c.scope==="Trades only"&&c.status==="verified"){
+ const moves=data.sync.transactions.filter(t=>t.year===c.year);
+ assert.ok(moves.every(t=>t.type==="trade"&&t.owners.length>=2&&!t.owners.includes("Unknown roster")));
+ if(totals[c.year])assert.ok(moves.length>=totals[c.year]);
+}
+const tradePage=vm.runInContext("transactions()",ctx);
+assert.ok(tradePage.includes("Trade Center")&&tradePage.includes("Most frequent partner"));
+assert.ok(vm.runInContext("tradeReceipt(fixtureDeals[0],'Sam Harvey')",ctx).includes("2025 round 1 pick"));
+console.log("Sleeper trade archive, multi-team counting, rookie pick and FAAB attribution, historical coverage and failure retention passed.");
