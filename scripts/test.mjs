@@ -292,8 +292,8 @@ if(playerData.rookieDraft?.status==="verified"){
 
 // Static historical draft sources + live rookie grades share the same owner filter.
 const draftHistory=await load("public/draft-history.json");
-assert.equal(draftHistory.boards.length,5);
-for(const [year,type,total] of [[2013,"expansion",89],[2014,"expansion",29],[2017,"startup",228],[2023,"migration",228],[2026,"startup",252]]){
+assert.equal(draftHistory.boards.length,4);
+for(const [year,type,total] of [[2013,"expansion",89],[2014,"expansion",29],[2017,"startup",228],[2026,"startup",252]]){
  const b=draftHistory.boards.find(x=>x.year===year);
  assert.equal(b.type,type);assert.equal(b.picks.length,total);
  assert.equal(new Set(b.picks.map(p=>p.pick)).size,total);
@@ -302,9 +302,10 @@ for(const [year,type,total] of [[2013,"expansion",89],[2014,"expansion",29],[201
 assert.equal(draftHistory.pickMovements.length,22);
 assert.equal(draftHistory.boards.find(b=>b.year===2014).picks.filter(p=>p.position==="Pick right").length,2);
 assert.equal(draftHistory.rookieSnapshot.picks.length>=190,true);
+assert.equal(draftHistory.rookieSnapshot.picks.filter(p=>p.year===2023).length,24);
 ctx.draftHistory=draftHistory;vm.runInContext("DH=draftHistory;state.draftYear='all';state.draftQuery='';state.draftOwner='all';state.draftTab='startup'",ctx);
 let built=vm.runInContext("draftRoom()",ctx);
-assert.ok(built.includes("2017")&&built.includes("Chapter II startup draft")&&built.includes("Sleeper roster migration")&&built.includes("Chapter III startup draft"));
+assert.ok(built.includes("2017")&&built.includes("Chapter II startup draft")&&!built.includes("Sleeper roster migration")&&built.includes("Chapter III startup draft"));
 vm.runInContext("state.draftOwner='Luke Wilhite'",ctx);
 built=vm.runInContext("draftRoom()",ctx);assert.ok(built.includes("Chapter III startup draft")&&!built.includes("Chapter II startup draft")&&!built.includes("Sleeper roster migration</strong>"));
 vm.runInContext("state.draftOwner='Nic Lauterbach';state.draftTab='expansion'",ctx);
@@ -318,4 +319,4 @@ built=vm.runInContext("draftRoom()",ctx);assert.ok(built.includes("2020 1st Roun
 vm.runInContext("state.draftOwner='Sam Harvey';state.draftTab='rookie';state.draftYear='all'",ctx);
 built=vm.runInContext("draftRoom()",ctx);assert.ok(built.includes("DK Metcalf")&&!built.includes("Clyde Edwards-Helaire"));
 vm.runInContext("state.draftOwner='all';state.draftTab='rookie';state.draftYear='all'",ctx);
-console.log("Startup, migration, expansion, title roster, archived pick movements, and owner-scoped archive render tests passed.");
+console.log("Startup, expansion, title roster, archived pick movements, and owner-scoped archive render tests passed.");

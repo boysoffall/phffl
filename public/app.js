@@ -590,7 +590,7 @@ function rookieRoom(){
 }
 
 
-const draftTabs=[["rookie","Rookie drafts"],["startup","Startup & migration"],["expansion","Expansion"],["championships","Championship rosters"],["movements","Pick movements"]];
+const draftTabs=[["rookie","Rookie drafts"],["startup","Startup drafts"],["expansion","Expansion"],["championships","Championship rosters"],["movements","Pick movements"]];
 const draftOwnerMatches=n=>!state.draftOwner||state.draftOwner==="all"||(state.draftOwner==="unknown"?!n:n===state.draftOwner);
 const draftYearMatches=y=>!state.draftYear||state.draftYear==="all"||String(y)===state.draftYear;
 const draftQueryMatches=(...items)=>!state.draftQuery||items.join(" ").toLowerCase().includes(state.draftQuery.toLowerCase());
@@ -603,7 +603,7 @@ function archiveFilters(years,label="Year"){
  return '<div class="controls">'+select("draftYear",label,allYears(years),state.draftYear||"all")+search("draftQuery","Find a player or team",state.draftQuery||"","Search…")+'</div>';
 }
 function startupBoards(type){
- const available=(DH?.boards||[]).filter(b=>type==="startup"?b.type==="startup"||b.type==="migration":b.type==="expansion"),years=available.map(b=>b.year);
+ const available=(DH?.boards||[]).filter(b=>type==="startup"?b.type==="startup":b.type==="expansion"),years=available.map(b=>b.year);
  const boards=available.filter(b=>draftYearMatches(b.year));
  let total=0;
  const shown=boards.map((b,i)=>{
@@ -616,9 +616,9 @@ function startupBoards(type){
    return row;
   }))+'<p class="mini muted">'+esc(b.source)+' · '+b.picks.length+' of '+b.slots+' slots documented</p></details>';
  }).join("");
- return archiveFilters(years)+ '<div class="draft-summary">'+stat(total,"Matching selections",type==="startup"?"Actual picks or imported roster assignments":"Recorded mini-draft selections")+'</div>'+
+ return archiveFilters(years)+ '<div class="draft-summary">'+stat(total,"Matching selections",type==="startup"?"Recorded startup selections":"Recorded mini-draft selections")+'</div>'+
  (shown||'<p class="note">No documented selections for this owner and year.</p>')+
- (type==="startup"?'<p class="note">The 2023 Sleeper import is an historical roster snapshot, not a third competitive startup. No rookie-draft grades are assigned to startup or migration selections. Chapter points count documented starts for the original drafting owner during that chapter, even if a player later returned. Titles count documented roster memberships with that owner. Earlier startup boards have not been recovered.</p>':'<p class="note">These were separate mini-drafts for incoming owners. Blank picks and rookie-pick rights are retained as gaps/assets, not invented player selections.</p>');
+ (type==="startup"?'<p class="note">No rookie-draft grades are assigned to startup selections. Chapter points count documented starts for the original drafting owner during that chapter, even if a player later returned. Titles count documented roster memberships with that owner. Earlier startup boards have not been recovered.</p>':'<p class="note">These were separate mini-drafts for incoming owners. Blank picks and rookie-pick rights are retained as gaps/assets, not invented player selections.</p>');
 }
 function championshipRosters(){
  const years=D.championships.map(c=>c.season).sort((a,b)=>b-a);

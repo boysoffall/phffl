@@ -96,8 +96,7 @@ connection or raw private document is published.
 ### Draft & roster archive
 
 The public draft archive adds the documented 2017 ESPN startup (228 picks),
-2026 Sleeper startup (252 picks), 2023 Sleeper roster migration (228
-assignments, clearly not a competitive startup), 2013 mini-draft (89 of
+2026 Sleeper startup (252 picks), 2013 mini-draft (89 of
 90 slots), 2014 mini-draft (29 of 32 slots, including two draft-pick rights),
 and 22 offline 2019–2021 rookie-pick movements. The movements are not added
 to the historical Sleeper trade totals or Tribunal scores, because the
