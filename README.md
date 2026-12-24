@@ -71,3 +71,44 @@ The daily player refresh calls `scripts/trade-tribunal.py` (Python standard libr
 
 
 The Trade Center and Tribunal landing pages present the same compact owner ledger first (total completed trades, wins, losses, draws, and outstanding cases split into waiting and review), followed by a newest-first timeline of received assets. Each timeline entry expands to the original trade receipt, score and trade trees; advanced partner/robbery rankings and methodology are available separately below the timeline. The owner ledger includes every completed trade, never just graded cases.
+
+### Rookie Draft Room (staged)
+
+The 2018–2022 commissioner-maintained, offline rookie draft boards supply 118
+documented selections (two 2.12 slots were unfilled). The verified Sleeper
+draft evidence supplies 72 more for 2023–2025. The 2013/2014 mini-drafts and
+the 2017/2026 startup drafts are not rookie drafts. The 2020 team name
+Diggs in a Blanket is not yet tied to a verified owner; both selections
+remain in the individual boards but are excluded from owner attribution.
+
+The grading script compares position-adjusted two-season PHFFL starter
+production against the same draft-slot band (1–4, 5–8, 9–12, 13–18,
+19–24). Relative percentiles are calculated across complete classes; a
+future class may shift the benchmark. Owner starter points and career
+points remain separate from the pick grade. No documented starts does
+not mean no NFL playing time. A single partial ESPN lineup in 2019 is
+flagged on affected grades. The 2025 class will be graded when its
+second PHFFL season is finalized. The daily player archive refresh
+rebuilds grades using the committed historical draft boards and Sleeper
+evidence; it retains the previous results if grading fails. No Drive
+connection or raw private document is published.
+
+### Draft & roster archive
+
+The public draft archive adds the documented 2017 ESPN startup (228 picks),
+2026 Sleeper startup (252 picks), 2023 Sleeper roster migration (228
+assignments, clearly not a competitive startup), 2013 mini-draft (89 of
+90 slots), 2014 mini-draft (29 of 32 slots, including two draft-pick rights),
+and 22 offline 2019–2021 rookie-pick movements. The movements are not added
+to the historical Sleeper trade totals or Tribunal scores, because the
+other assets involved are generally unknown.
+
+Every view has a shared historical owner selector. Startup chapter points
+and title memberships are calculated from the same existing player archive;
+championship roster views show 2010–2025 rosters and the confirmed partial
+2006 roster, with unavailable roster years explicitly identified. The
+Champions page and individual owner pages link to these views. Static
+historical boards are stored as normalized selections only, not copies of
+private spreadsheets. The current rookie grade snapshot is a fallback;
+daily player-archive refresh recalculates the live rookie grades from the
+verified historical boards and Sleeper evidence.

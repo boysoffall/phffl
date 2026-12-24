@@ -199,6 +199,17 @@ async function main(){
   out.tradeTribunal=old?.tradeTribunal?{...old.tradeTribunal,status:"stale"}:{version:1,status:"pending",deals:[]};
   console.error("Tribunal refresh unavailable; previous grades retained",String(tribunal.stderr||tribunal.error||"invalid output").slice(0,240));process.exitCode=2;
  }
+ // Grade rookie-draft classes after the transaction evidence refresh.
+ const draft=spawnSync("python3",[path.join(root,"scripts/rookie-draft.py")],{input:JSON.stringify({players:out.players}),encoding:"utf8",timeout:30000,maxBuffer:16*1024*1024});
+ if(draft.status===0){
+  try{out.rookieDraft=JSON.parse(draft.stdout);if(!Array.isArray(out.rookieDraft.picks))throw Error("Invalid rookie draft output")}
+  catch(e){out.rookieDraft=null;console.error("Rookie draft output invalid:",e.message)}
+ }
+ if(!out.rookieDraft){
+  const old=await read("public/players.json").catch(()=>null);
+  out.rookieDraft=old?.rookieDraft?{...old.rookieDraft,status:"stale"}:{status:"pending",picks:[]};
+  console.error("Rookie draft refresh unavailable; previous results retained",String(draft.stderr||draft.error||"invalid output").slice(0,240));process.exitCode=2;
+ }
  await write("public/players.json",out);
  await write("archive-data/hall-of-fame.json",{version:out.hallOfFame.version,classes:out.hallOfFame.classes,members:out.hallOfFame.registryMembers});
  console.log("Player archive",out.players.length,"players;",out.coverage.map(c=>c.year+":"+c.recovered+"/"+c.expected).join(", "));
