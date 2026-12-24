@@ -56,3 +56,8 @@ The `#dynasties` route honors completed chapters; `#dynasty/1`, `#dynasty/2` and
 ### Trade Center
 
 The Transactions tab defaults to completed trades. Historical Sleeper seasons (2023–2025) are backfilled once the original league, season and owner identities match the verified standings; failed years are retried and recovered deals retained. The refresh scans Sleeper transaction rounds 0–22 (including its offseason activity), deduplicates transaction IDs, and keeps transactions from live-season snapshots. The trade leaderboard counts one deal per involved owner, and each pair of participants in a multi-team deal counts once toward shared trade-partner frequency. Historical roster ownership is resolved season-by-season, not assigned to a franchise's current owner. Draft-pick transfers and FAAB recorded in Sleeper are displayed; no trades or offline draft-pick history are inferred from ESPN or other sources. Coverage and trade receipts are available on the page. The current daily refresh automatically adds newly completed deals.
+
+
+### Commissioner-confirmed early championship rosters
+
+`archive-data/confirmed-title-rosters.json` stores explicit, partial roster confirmations for the pre-box-score era. The player rebuild validates each listed champion and player identity against the verified league titles and NFL directory, adds one roster title per confirmed season, and retains existing career stats. The 2006 Boys of Fall roster includes Larry Johnson, Steven Jackson and T.J. Houshmandzadeh. No title-game starts, scoring, full roster, or owner win-loss data are inferred. Title-only players have searchable career profiles, and the source is labeled on the champion, owner and player pages. Previously inducted Hall members remain unchanged.

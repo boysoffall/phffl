@@ -202,3 +202,23 @@ const tradePage=vm.runInContext("transactions()",ctx);
 assert.ok(tradePage.includes("Trade Center")&&tradePage.includes("Most frequent partner"));
 assert.ok(vm.runInContext("tradeReceipt(fixtureDeals[0],'Sam Harvey')",ctx).includes("2025 round 1 pick"));
 console.log("Sleeper trade archive, multi-team counting, rookie pick and FAAB attribution, historical coverage and failure retention passed.");
+
+// Commissioner-confirmed roster membership is independent of recovered starts.
+import {applyConfirmedTitleRosters} from "./player-archive.mjs";
+const confirmed=await load("archive-data/confirmed-title-rosters.json");
+const identities=confirmed.flatMap(r=>r.players.map(p=>({gsis_id:p.gsisId,espn_id:p.id.slice(2),display_name:p.name,position:p.position,rookie_season:"2004",last_season:"2015"})));
+const confirmedPlayers=structuredClone(playerData.players),jacksonBefore=structuredClone(confirmedPlayers.find(p=>p.id==="e:5549"));
+applyConfirmedTitleRosters(data,confirmedPlayers,confirmed,identities);
+applyConfirmedTitleRosters(data,confirmedPlayers,confirmed,identities);
+for(const entry of confirmed[0].players){
+ const p=confirmedPlayers.find(p=>p.id===entry.id);
+ assert.equal(p.titles.filter(t=>t.year===2006&&t.owner==="Taylor Conlon"&&t.source==="Commissioner-confirmed").length,1);
+ assert.ok(!p.titleStarts.includes(2006)&&!p.seasons[2006]);
+}
+assert.deepEqual(confirmedPlayers.find(p=>p.id==="e:5549").seasons,jacksonBefore.seasons);
+ctx.confirmedPreview={...playerData,players:confirmedPlayers};vm.runInContext("P=confirmedPreview",ctx);
+assert.ok(vm.runInContext("champions()",ctx).includes("Larry Johnson"));
+assert.ok(vm.runInContext("ownerPage('Taylor Conlon')",ctx).includes("T.J. Houshmandzadeh"));
+assert.ok(vm.runInContext("playerProfile('e:4485')",ctx).includes("Commissioner-confirmed"));
+assert.ok(vm.runInContext("playerProfile('e:2753')",ctx).includes("No season box scores recovered"));
+console.log("Commissioner-confirmed early roster, title count, owner page, identity and no invented scoring checks passed.");

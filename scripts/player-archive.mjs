@@ -127,6 +127,25 @@ export function aggregate(data,archives,meta={}){
  const players=Object.values(results).filter(p=>Object.keys(p.seasons).length||p.titles.length);
  return {asOf:new Date().toISOString(),coverage,championshipLineups,identityCrosswalk:Object.keys(crosswalk).length,players:players.sort((a,b)=>Object.values(b.seasons).reduce((s,y)=>s+y.points,0)-Object.values(a.seasons).reduce((s,y)=>s+y.points,0))};
 }
+// Explicit commissioner-confirmed championship roster membership for seasons
+// without archived box scores. No starts, weekly points or full rosters are inferred.
+export function applyConfirmedTitleRosters(data,players,records,directory){
+ for(const r of records){
+  if(!data.championships.some(c=>c.season===r.year&&c.champion===r.owner&&c.team===r.team))throw Error("Unverified championship for confirmed roster: "+r.year);
+  for(const entry of r.players){
+   const ids=directory.filter(x=>x.gsis_id===entry.gsisId&&"e:"+x.espn_id===entry.id);
+   if(ids.length!==1||norm(ids[0].display_name)!==norm(entry.name)||ids[0].position!==entry.position||Number(ids[0].rookie_season)>r.year||Number(ids[0].last_season)<r.year)throw Error("Confirmed roster player identity mismatch: "+entry.name);
+   let p=players.find(p=>p.id===entry.id||p.aliases?.includes(entry.id)||p.nfl?.id===entry.gsisId);
+   if(!p){p={id:entry.id,name:entry.name,position:entry.position,seasons:{},titles:[],titleStarts:[],best:null,aliases:[]};players.push(p)}
+   if(p.position!==entry.position||norm(p.name)!==norm(entry.name))throw Error("Confirmed roster player conflicts with archive: "+entry.name);
+   const prior=p.titles.find(t=>t.year===r.year);
+   if(prior&&prior.owner!==r.owner)throw Error("Conflicting player title owner: "+entry.name);
+   if(!prior)p.titles.push({year:r.year,owner:r.owner,team:r.team,source:r.source});
+   p.titles.sort((a,b)=>a.year-b.year);
+  }
+ }
+ return players;
+}
 async function main(){
  const data=await read("public/data.json"),state=await read("archive-data/state.json"),names=await read("archive-data/player-names.json");
  const meta=await checked("https://api.sleeper.app/v1/players/nfl");if(!meta["4984"]?.espn_id)throw Error("Player identity crosswalk unavailable; preserving last verified archive");
@@ -155,7 +174,8 @@ async function main(){
  const out=aggregate(data,archives,meta);if(!out.players.length)throw Error("No player records recovered");
  const through=Math.max(...data.championships.filter(c=>c.season>=2010).map(c=>c.season));
  const completedSeasons=new Set(data.championships.filter(c=>c.season>=2005&&c.season<=through).map(c=>c.season)).size;
- const [directory,legacy]=await Promise.all([fetchNflDirectory(),read("archive-data/legacy-production.json")]);
+ const [directory,legacy,confirmed]=await Promise.all([fetchNflDirectory(),read("archive-data/legacy-production.json"),read("archive-data/confirmed-title-rosters.json")]);
+ applyConfirmedTitleRosters(data,out.players,confirmed,directory);
  out.nflHistory=attachNflHistory(out.players,directory,legacy,meta,through,data.sync.latestYear);
  const previous=await read("archive-data/hall-of-fame.json").catch(()=>({classes:[],members:[]}));
  for(const m of previous.members||[]){const p=out.players.find(p=>p.id===m.id||p.aliases?.includes(m.id));if(p)m.id=p.id}

@@ -1,0 +1,13 @@
+[
+  {
+    "year": 2006,
+    "owner": "Taylor Conlon",
+    "team": "Boys of Fall",
+    "source": "Commissioner-confirmed",
+    "players": [
+      {"id":"e:4485","gsisId":"00-0021976","name":"Larry Johnson","position":"RB"},
+      {"id":"e:5549","gsisId":"00-0022736","name":"Steven Jackson","position":"RB"},
+      {"id":"e:2753","gsisId":"00-0020438","name":"T.J. Houshmandzadeh","position":"WR"}
+    ]
+  }
+]
