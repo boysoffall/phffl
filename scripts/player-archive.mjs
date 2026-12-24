@@ -1,6 +1,7 @@
 // Historical player scoring archive. Only public league data; never persist ESPN members or credentials.
 import fs from "node:fs/promises";
 import path from "node:path";
+import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {hallOfFame,careerOutlooks,OUTLOOK_RULES} from "./hall-of-fame.mjs";
 import {attachNflHistory,fetchNflDirectory} from "./nfl-history.mjs";
@@ -185,6 +186,19 @@ async function main(){
  out.hallOfFame.outlooks=careerOutlooks(out.players,data.sync.latestYear);
  out.hallOfFame.outlookRules=OUTLOOK_RULES;
  out.hallOfFame.outlookThrough=data.sync.latestYear;
+ // Compute the Tribunal from the same verified league and player archive. Its
+ // evidence cache lives in player-lineups, already persisted by the daily job.
+ // An unavailable draft endpoint must not erase prior grades or player updates.
+ const tribunal=spawnSync("python3",[path.join(root,"scripts/trade-tribunal.py")],{input:JSON.stringify({players:out.players}),encoding:"utf8",timeout:180000,maxBuffer:16*1024*1024});
+ if(tribunal.status===0){
+  try{out.tradeTribunal=JSON.parse(tribunal.stdout);if(!Array.isArray(out.tradeTribunal.deals))throw Error("Invalid Tribunal output")}
+  catch(e){out.tradeTribunal=null;console.error("Tribunal output invalid:",e.message)}
+ }
+ if(!out.tradeTribunal){
+  const old=await read("public/players.json").catch(()=>null);
+  out.tradeTribunal=old?.tradeTribunal?{...old.tradeTribunal,status:"stale"}:{version:1,status:"pending",deals:[]};
+  console.error("Tribunal refresh unavailable; previous grades retained",String(tribunal.stderr||tribunal.error||"invalid output").slice(0,240));process.exitCode=2;
+ }
  await write("public/players.json",out);
  await write("archive-data/hall-of-fame.json",{version:out.hallOfFame.version,classes:out.hallOfFame.classes,members:out.hallOfFame.registryMembers});
  console.log("Player archive",out.players.length,"players;",out.coverage.map(c=>c.year+":"+c.recovered+"/"+c.expected).join(", "));
