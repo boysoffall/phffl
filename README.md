@@ -111,3 +111,6 @@ historical boards are stored as normalized selections only, not copies of
 private spreadsheets. The current rookie grade snapshot is a fallback;
 daily player-archive refresh recalculates the live rookie grades from the
 verified historical boards and Sleeper evidence.
+
+### Constitution & traditions
+The final navigation item (`#constitution`) documents the 2005 founding story, Race to Three, owners-meeting governance, traditions, year-specific economics and league milestones. Historical owner materials are summarized, with offseason proposals distinguished from adopted settings; private applicant information is not published. Public Sleeper competition configuration is whitelisted into each daily season snapshot. A verified December 24, 2026 snapshot is available until the first successful daily configuration refresh. Offline rules (including actual dues and Empire Pot balance) require commissioner confirmation before changing the page.

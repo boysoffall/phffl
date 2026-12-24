@@ -138,6 +138,13 @@ export async function backfillSleeperTrades(base,prior,knownIds,players,fetchJso
   }
   return saved;
 }
+// Only public competitive configuration is published, never league metadata or user details.
+export function leagueRules(league,prior=null){
+ const p=league.settings||{},positions=league.roster_positions,scoring=league.scoring_settings;
+ if(!Array.isArray(positions)||!positions.length||!scoring||!Number.isFinite(scoring.rec)||!Number.isFinite(p.num_teams))return prior;
+ const keys=["num_teams","divisions","reserve_slots","taxi_slots","taxi_years","taxi_allow_vets","draft_rounds","playoff_teams","playoff_week_start","waiver_budget","waiver_bid_min","waiver_clear_days","daily_waivers","trade_deadline","trade_review_days","pick_trading","type","best_ball"];
+ return {year:Number(league.season),positions:[...positions],settings:Object.fromEntries(keys.filter(k=>Number.isFinite(p[k])).map(k=>[k,p[k]])),scoring:Object.fromEntries(Object.entries(scoring).filter(([k,v])=>/^[a-z0-9_]+$/.test(k)&&Number.isFinite(v))),checkedAt:new Date().toISOString()};
+}
 export async function refreshLeague(prior,base,knownIds,players,fetcher=fetch){
   const fetchJson=url=>loadUrl(url,fetcher);
   const oldYears=prior?.years||{};
@@ -223,7 +230,7 @@ export async function refreshLeague(prior,base,knownIds,players,fetcher=fetch){
         if(order.length===rosters.length&&new Set(order.map(o=>o.owner)).size===rosters.length&&order.every((o,i)=>o.owner&&o.slot===i+1))draftOrder=order;
       }catch{/* The commissioner may not have configured the draft yet. */}
     }
-    return {leagueId:id,year,status:league.status,seasonStatus,lastScoredWeek:last,playoffStart,ownerMap:map,seasons,coverage,games,championship,transactions,transactionRounds:[...txWeeks],bracket,upcoming,draftOrder,updatedAt:new Date().toISOString()};
+    return {leagueId:id,year,status:league.status,seasonStatus,lastScoredWeek:last,playoffStart,ownerMap:map,seasons,coverage,games,championship,transactions,transactionRounds:[...txWeeks],bracket,upcoming,draftOrder,rules:leagueRules(league,old?.rules||null),updatedAt:new Date().toISOString()};
   }
   const snap=await seasonSnapshot(league,oldYears[year]);
   let years={...oldYears,[year]:snap};
@@ -258,6 +265,6 @@ export function materialize(base,league,podcast,status){
   }
   if(podcast?.episodes)d.podcast.episodes=podcast.episodes;
   d.asOf=[league?.updatedAt,podcast?.updatedAt].filter(Boolean).sort().at(-1)||base.asOf;
-  d.sync={leagueUpdatedAt:league?.updatedAt||null,podcastUpdatedAt:podcast?.updatedAt||null,lastAttemptAt:status?.at||null,errors:status?.errors||{},latestYear:active?.year||2026,lastScoredWeek:active?.lastScoredWeek??15,seasonStatus:active?.seasonStatus||"Regular season complete; playoffs underway",playoffStart:active?.playoffStart||15,bracket:active?.bracket||null,upcoming:active?.upcoming||[],draftOrder:active?.draftOrder||[],previousToiletWinner:d.seasons.find(s=>Number(s.season)===(active?.year||2026)-1&&Number(s.consolation_bracket_place)===1)?.owner||null,championship:active?.championship||null,historicalDivisionAlignment:Object.fromEntries([...snapshots].sort((a,b)=>a.year-b.year).flatMap(s=>Object.values(s.ownerMap||{}).filter(o=>o.division===1||o.division===2).map(o=>[o.owner,o.division]))),divisionAlignment:active?Object.fromEntries(Object.values(active.ownerMap).filter(o=>o.division===1||o.division===2).map(o=>[o.owner,o.division])):{},transactions:[...new Map([...Object.values(league?.historicalTrades||{}).flatMap(s=>s.transactions||[]),...snapshots.flatMap(s=>s.transactions||[])].map(t=>[t.id,t])).values()].sort(bydate),transactionCoverage:[...new Map([...Object.values(league?.historicalTrades||{}).map(s=>[s.year,{year:s.year,scope:"Trades only",status:s.status,rounds:s.rounds||[],checkedAt:s.checkedAt||null}]),...snapshots.map(s=>[s.year,{year:s.year,scope:"All moves",status:s.transactionRounds?.length===TRANSACTION_ROUNDS.length?"verified":"partial",rounds:s.transactionRounds||[],checkedAt:s.updatedAt}])]).values()].sort((a,b)=>a.year-b.year)};
+  d.sync={leagueUpdatedAt:league?.updatedAt||null,podcastUpdatedAt:podcast?.updatedAt||null,lastAttemptAt:status?.at||null,errors:status?.errors||{},latestYear:active?.year||2026,lastScoredWeek:active?.lastScoredWeek??15,seasonStatus:active?.seasonStatus||"Regular season complete; playoffs underway",playoffStart:active?.playoffStart||15,leagueRules:active?.rules||null,bracket:active?.bracket||null,upcoming:active?.upcoming||[],draftOrder:active?.draftOrder||[],previousToiletWinner:d.seasons.find(s=>Number(s.season)===(active?.year||2026)-1&&Number(s.consolation_bracket_place)===1)?.owner||null,championship:active?.championship||null,historicalDivisionAlignment:Object.fromEntries([...snapshots].sort((a,b)=>a.year-b.year).flatMap(s=>Object.values(s.ownerMap||{}).filter(o=>o.division===1||o.division===2).map(o=>[o.owner,o.division]))),divisionAlignment:active?Object.fromEntries(Object.values(active.ownerMap).filter(o=>o.division===1||o.division===2).map(o=>[o.owner,o.division])):{},transactions:[...new Map([...Object.values(league?.historicalTrades||{}).flatMap(s=>s.transactions||[]),...snapshots.flatMap(s=>s.transactions||[])].map(t=>[t.id,t])).values()].sort(bydate),transactionCoverage:[...new Map([...Object.values(league?.historicalTrades||{}).map(s=>[s.year,{year:s.year,scope:"Trades only",status:s.status,rounds:s.rounds||[],checkedAt:s.checkedAt||null}]),...snapshots.map(s=>[s.year,{year:s.year,scope:"All moves",status:s.transactionRounds?.length===TRANSACTION_ROUNDS.length?"verified":"partial",rounds:s.transactionRounds||[],checkedAt:s.updatedAt}])]).values()].sort((a,b)=>a.year-b.year)};
   return d;
 }

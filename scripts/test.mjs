@@ -320,3 +320,22 @@ vm.runInContext("state.draftOwner='Sam Harvey';state.draftTab='rookie';state.dra
 built=vm.runInContext("draftRoom()",ctx);assert.ok(built.includes("DK Metcalf")&&!built.includes("Clyde Edwards-Helaire"));
 vm.runInContext("state.draftOwner='all';state.draftTab='rookie';state.draftYear='all'",ctx);
 console.log("Startup, expansion, title roster, archived pick movements, and owner-scoped archive render tests passed.");
+
+// Constitution: verified configuration is whitelisted; archive and live content stay separate.
+const {leagueRules}=await import("../archive-data/sync.mjs");
+const sample={season:"2026",roster_positions:["QB","RB","RB","WR","WR","TE","FLEX","K","DEF","BN"],settings:{num_teams:12,divisions:2,draft_rounds:3,reserve_slots:3,private_token:123},scoring_settings:{rec:1,pass_td:6,pass_yd:.05},metadata:{secret:"not public"}};
+const config=leagueRules(sample);
+assert.equal(config.settings.draft_rounds,3);
+assert.equal(config.scoring.pass_td,6);
+assert.ok(!Object.hasOwn(config.settings,"private_token")&&!Object.hasOwn(config,"metadata"));
+assert.equal(leagueRules({},config),config);
+const constitutionHtml=vm.runInContext("constitution()",ctx);
+assert.ok(constitutionHtml.includes("Tropical Sno")&&constitutionHtml.includes("League economics")&&constitutionHtml.includes("Sleeper configuration")&&constitutionHtml.includes("Passing touchdown")&&constitutionHtml.includes("require commissioner confirmation")&&constitutionHtml.includes("Chapter III begins"));
+const navHtml=await fs.readFile(new URL("../public/index.html",import.meta.url),"utf8");
+const navLinks=navHtml.match(/<div id="nav-links">([\s\S]*?)<\/div>/)[1].match(/<a href=/g);
+assert.equal(navLinks.length,14);
+assert.ok(navHtml.includes('href="#constitution"')&&navHtml.includes('app.js?v=constitution-1'));
+ctx.testConfig=config;vm.runInContext("D.sync.leagueRules=testConfig",ctx);
+assert.ok(vm.runInContext("constitution()",ctx).includes("3 rounds"));
+vm.runInContext("delete D.sync.leagueRules",ctx);
+console.log("Constitution page, public settings whitelist, historical distinctions, and balanced 14-item mobile navigation passed.");
