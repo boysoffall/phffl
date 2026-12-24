@@ -250,3 +250,21 @@ if(tribunal?.status==="verified"){
  if(knownPick)assert.ok(vm.runInContext("tribunalPage('1130535346237935616')",ctx).includes("Brock Bowers"));
  console.log("Tribunal maturity, evidence exclusions, win/loss consistency, score conservation, rookie picks and case page tests passed.");
 }
+
+if(tribunal?.status==="verified"){
+ ctx.fullPlayerArchive=playerData;vm.runInContext("P=fullPlayerArchive",ctx);
+ const tradeRows=JSON.parse(vm.runInContext("JSON.stringify(ownerTradeLedger(D.sync.transactions,'all'))",ctx));
+ const participantCount=data.sync.transactions.filter(t=>t.type==="trade").reduce((n,t)=>n+new Set(t.owners.filter(o=>o!=="Unknown roster")).size,0);
+ assert.equal(tradeRows.reduce((n,o)=>n+o.total,0),participantCount);
+ assert.ok(tradeRows.every(o=>o.total===o.w+o.l+o.d+o.outstanding&&o.outstanding===o.waiting+o.review));
+ assert.equal(tradeRows.reduce((n,o)=>n+o.w,0),tradeRows.reduce((n,o)=>n+o.l,0));
+ for(const route of ["transactions()","tribunalPage()"]){
+  const html=vm.runInContext(route,ctx);
+  assert.ok(html.indexOf("Owner trade ledger")<html.indexOf("Trade timeline"));
+  assert.ok(html.includes("trade-timeline-item")&&html.includes("Outstanding")&&html.includes("waiting · "));
+  assert.ok(html.includes("Trade Tribunal")&&html.includes("trade-ledger-table"));
+ }
+ const chronological=vm.runInContext("tribunalPage()",ctx);
+ assert.ok(chronological.indexOf("Trade timeline")<chronological.indexOf("advanced rankings &amp; biggest robberies"));
+ console.log("Trade ledger totals, maturity reconciliation and chronological disclosure hierarchy passed.");
+}
