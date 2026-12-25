@@ -335,9 +335,10 @@ for(const value of ["$100","$75","$25","$300","$540 + $120 = $660","$225","$135"
 assert.ok(vm.runInContext("dynastyPage()",ctx).includes("$300 in a 12-owner league"));
 const navHtml=await fs.readFile(new URL("../public/index.html",import.meta.url),"utf8");
 const navLinks=navHtml.match(/<div id="nav-links">([\s\S]*?)<\/div>/)[1].match(/<a href=/g);
-assert.equal(navLinks.length,14);
+assert.equal(navLinks.length,15);
+assert.ok(navHtml.includes('href="oracle.html"'));
 assert.ok(navHtml.includes('href="#constitution"')&&navHtml.includes('app.js?v=constitution-poll-2026'));
 ctx.testConfig=config;vm.runInContext("D.sync.leagueRules=testConfig",ctx);
 assert.ok(vm.runInContext("constitution()",ctx).includes("3 rounds"));
 vm.runInContext("delete D.sync.leagueRules",ctx);
-console.log("Constitution page, public settings whitelist, historical distinctions, and balanced 14-item mobile navigation passed.");
+console.log("Constitution page, public settings whitelist, historical distinctions, and 15-item navigation with Oracle passed.");
