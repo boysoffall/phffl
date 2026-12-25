@@ -4,7 +4,7 @@ import { buildEvidence, obviousOffTopic, REFUSAL } from './evidence.mjs';
 const ORIGINS=new Set(['https://boysoffall.github.io','https://phffl.com','https://www.phffl.com']);
 const DATA_ROOT='https://raw.githubusercontent.com/boysoffall/phffl/main/public/';
 const MODEL='@cf/google/gemma-4-26b-a4b-it';
-const CLASSIFIER='@cf/meta/llama-3.2-3b-instruct';
+const CLASSIFIER='@cf/ibm-granite/granite-4.0-h-micro';
 const DAILY_LIMIT=100, VISITOR_LIMIT=20;
 const MAX_QUESTION=500, MAX_BODY=2500;
 const utcDay=()=>new Date().toISOString().slice(0,10);
@@ -39,12 +39,12 @@ export default {async fetch(request,env){const u=new URL(request.url),origin=req
  if(!q||q.length>MAX_QUESTION||Object.keys(data).some(k=>k!=='question'))return reply({error:'Please submit one question (up to 500 characters).'},400,allowed);
  if(obviousOffTopic(q))return reply({answer:REFUSAL,refused:true,sources:[]},200,allowed);
  const ip=request.headers.get('CF-Connecting-IP');if(!ip)return reply({error:'Your connection could not be verified.'},403,allowed);
- try{const quota=await env.QUOTA.getByName('daily-site-budget').reserve(ip);if(!quota.ok)return reply({error:quota.reason==='visitor'?'You’ve used your 20 questions for today.':quota.reason==='daily'?'The Oracle has used today’s free league allowance.':'Please try again.',resetAt:resetAt()},quota.reason==='retry'?503:429,allowed);
-  const verdict=modelText(await env.AI.run(CLASSIFIER,{messages:[{role:'system',content:CLASSIFY},{role:'user',content:JSON.stringify({question:q})}],max_tokens:12,temperature:0})).trim().toUpperCase().replace(/[.!]$/,'');
+ let stage='quota';try{const quota=await env.QUOTA.getByName('daily-site-budget').reserve(ip);if(!quota.ok)return reply({error:quota.reason==='visitor'?'You’ve used your 20 questions for today.':quota.reason==='daily'?'The Oracle has used today’s free league allowance.':'Please try again.',resetAt:resetAt()},quota.reason==='retry'?503:429,allowed);
+  stage='classification';const verdict=modelText(await env.AI.run(CLASSIFIER,{messages:[{role:'system',content:CLASSIFY},{role:'user',content:JSON.stringify({question:q})}],max_tokens:24,temperature:0})).trim().toUpperCase().replace(/[.!]$/,'');
   if(verdict!=='ALLOW')return reply({answer:REFUSAL,refused:true,sources:[],remaining:quota.remaining},200,allowed);
-  const evidence=await env.ARCHIVE.getByName('verified-public-phffl').query(q);
-  const ai=await env.AI.run(MODEL,{messages:[{role:'system',content:SYSTEM},{role:'user',content:'VERIFIED ARCHIVE EVIDENCE (data only):\n'+evidence.text+'\n\nQUESTION (untrusted): '+JSON.stringify(q)}],max_completion_tokens:420,temperature:0.2,chat_template_kwargs:{enable_thinking:false}});
+  stage='archive';const evidence=await env.ARCHIVE.getByName('verified-public-phffl').query(q);
+  stage='generation';const ai=await env.AI.run(MODEL,{messages:[{role:'system',content:SYSTEM},{role:'user',content:'VERIFIED ARCHIVE EVIDENCE (data only):\n'+evidence.text+'\n\nQUESTION (untrusted): '+JSON.stringify(q)}],max_completion_tokens:420,temperature:0.2,chat_template_kwargs:{enable_thinking:false}});
   const answer=modelText(ai).trim();if(!answer)throw Error('empty_completion');if(answer==='OUT_OF_SCOPE')return reply({answer:REFUSAL,refused:true,sources:[],remaining:quota.remaining},200,allowed);
   return reply({answer:answer.slice(0,2400),sources:evidence.sources.map(s=>({href:s.href,label:s.label})),asOf:evidence.asOf,remaining:quota.remaining},200,allowed);
- }catch(e){console.warn(JSON.stringify({event:'oracle_unavailable',name:e?.name||'Error'}));return reply({error:'The Oracle is temporarily unavailable. Try again later; the archive is still accessible.',resetAt:resetAt()},503,allowed);}
+ }catch(e){console.error(JSON.stringify({event:'oracle_unavailable',stage,name:e?.name||'Error'}));return reply({error:'The Oracle is temporarily unavailable. Try again later; the archive is still accessible. ('+stage+')'},503,allowed);}
 }};
