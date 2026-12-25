@@ -142,3 +142,7 @@
 /* The Oracle is a first-class destination; span the mobile menu for a balanced grid. */
 .nav a.oracle-nav-link{color:var(--red);font-weight:850}
 @media(max-width:900px){.nav.menu-open #nav-links a.oracle-nav-link{grid-column:1/-1;background:#eee8d9;text-align:center;order:-1}}
+
+/* Keep the Assistant one tap away in the mobile navigation. */
+@media(max-width:900px){.nav .nav-mobile>a.oracle-mobile-link{color:var(--red);font-weight:850}.nav .nav-mobile>a.oracle-mobile-link:hover{border-bottom-color:var(--red)}}
+@media(max-width:440px){.nav .nav-mobile{padding:0 8px;gap:0}.nav .nav-mobile>a{font-size:.82rem;padding:12px 6px}.nav #nav-toggle{font-size:.82rem;padding:8px 5px;white-space:nowrap}}
