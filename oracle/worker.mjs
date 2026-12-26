@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { buildEvidence, obviousOffTopic, followUpContext } from './evidence.mjs';
+import { SECTIONS, recordQuestion, recordSection, prune } from './telemetry.mjs';
 
 const ORIGINS=new Set(['https://boysoffall.github.io','https://phffl.com','https://www.phffl.com']);
 const DATA_ROOT='https://raw.githubusercontent.com/boysoffall/phffl/main/public/';
@@ -19,18 +20,21 @@ async function fetchArchive(name,maxBytes){const r=await fetch(DATA_ROOT+name,{h
 
 // One coordination atom: the daily global allowance. No model or network I/O inside its transaction.
 export class OracleQuota extends DurableObject {
- constructor(ctx,env){super(ctx,env);ctx.blockConcurrencyWhile(async()=>{this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS quota (id INTEGER PRIMARY KEY CHECK(id=1), day TEXT NOT NULL, salt TEXT NOT NULL, total INTEGER NOT NULL, visitors TEXT NOT NULL)');this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS ai_reservations (id TEXT PRIMARY KEY, day TEXT NOT NULL, reserved REAL NOT NULL, actual REAL)');});}
+ constructor(ctx,env){super(ctx,env);ctx.blockConcurrencyWhile(async()=>{this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS quota (id INTEGER PRIMARY KEY CHECK(id=1), day TEXT NOT NULL, salt TEXT NOT NULL, total INTEGER NOT NULL, visitors TEXT NOT NULL)');this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS ai_reservations (id TEXT PRIMARY KEY, day TEXT NOT NULL, reserved REAL NOT NULL, actual REAL)');this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS analytics_limits (kind TEXT PRIMARY KEY, day TEXT NOT NULL, salt TEXT NOT NULL, total INTEGER NOT NULL, visitors TEXT NOT NULL)');});}
  async reserve(ip){const day=utcDay();const row=this.ctx.storage.sql.exec('SELECT day,salt FROM quota WHERE id=1').toArray()[0];let salt=row?.day===day?row.salt:crypto.randomUUID();if(row?.day!==day){this.ctx.storage.sql.exec('INSERT INTO quota VALUES (1,?,?,0,\'{}\') ON CONFLICT(id) DO UPDATE SET day=excluded.day,salt=excluded.salt,total=0,visitors=\'{}\'',day,salt);}
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salt+'|'+ip));const key=Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');
   return this.ctx.storage.transactionSync(()=>{const r=this.ctx.storage.sql.exec('SELECT day,salt,total,visitors FROM quota WHERE id=1').one();if(r.day!==day||r.salt!==salt)return {ok:false,reason:'retry'};const visitors=JSON.parse(r.visitors);const count=visitors[key]||0;if(r.total>=DAILY_LIMIT)return {ok:false,reason:'daily'};if(count>=VISITOR_LIMIT)return {ok:false,reason:'visitor'};this.ctx.storage.sql.exec('DELETE FROM ai_reservations WHERE day<>?',day);const used=this.ctx.storage.sql.exec('SELECT COALESCE(SUM(COALESCE(actual,reserved)),0) AS used FROM ai_reservations WHERE day=?',day).one().used;if(used+RESERVATION>NEURON_BUDGET)return {ok:false,reason:'budget'};const id=crypto.randomUUID();this.ctx.storage.sql.exec('INSERT INTO ai_reservations (id,day,reserved) VALUES (?,?,?)',id,day,RESERVATION);visitors[key]=count+1;this.ctx.storage.sql.exec('UPDATE quota SET total=?,visitors=? WHERE id=1',r.total+1,JSON.stringify(visitors));return {ok:true,remaining:VISITOR_LIMIT-count-1,id,day};});
  }
+ async allowAnalytics(ip,kind){if(!['section','ask'].includes(kind)||!ip)return false;const day=utcDay();let row=this.ctx.storage.sql.exec('SELECT day,salt FROM analytics_limits WHERE kind=?',kind).toArray()[0];const salt=row?.day===day?row.salt:crypto.randomUUID();if(row?.day!==day)this.ctx.storage.sql.exec("INSERT INTO analytics_limits (kind,day,salt,total,visitors) VALUES (?,?,?,0,'{}') ON CONFLICT(kind) DO UPDATE SET day=excluded.day,salt=excluded.salt,total=0,visitors='{}'",kind,day,salt);
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salt+'|'+ip))),b=>b.toString(16).padStart(2,'0')).join('');
+ return this.ctx.storage.transactionSync(()=>{const r=this.ctx.storage.sql.exec('SELECT day,salt,total,visitors FROM analytics_limits WHERE kind=?',kind).one();if(r.day!==day||r.salt!==salt)return false;const v=JSON.parse(r.visitors),n=v[hash]||0;const caps=kind==='section'?[5000,150]:[2000,100];if(r.total>=caps[0]||n>=caps[1])return false;v[hash]=n+1;this.ctx.storage.sql.exec('UPDATE analytics_limits SET total=?,visitors=? WHERE kind=?',r.total+1,JSON.stringify(v),kind);return true;});}
  async settle(day,id,actual){if(Number.isFinite(actual)&&actual>=0)this.ctx.storage.sql.exec('UPDATE ai_reservations SET actual=? WHERE day=? AND id=? AND actual IS NULL',actual,day,id);}
 }
 // A distinct archive coordination object caches ONLY public data for five minutes, not chats.
 export class ArchiveEvidence extends DurableObject {
  async query(question,previousQuestion){if(!this.archive||Date.now()-this.loadedAt>300000){const [D,P,H]=await Promise.all([fetchArchive('data.json',2000000),fetchArchive('players.json',8000000),fetchArchive('draft-history.json',2000000)]);if(!Array.isArray(D.owners)||!Array.isArray(D.games)||!Array.isArray(D.seasons)||!Array.isArray(P.players)||!Array.isArray(H.boards))throw Error('archive_schema');this.archive={D,P,H};this.loadedAt=Date.now();}const {D,P,H}=this.archive;return buildEvidence(question,D,P,H,previousQuestion);}
 }
-export default {async fetch(request,env){const u=new URL(request.url),origin=request.headers.get('Origin'),allowed=ORIGINS.has(origin)?origin:null;
+async function handleRequest(request,env,ctx,metric){const u=new URL(request.url),origin=request.headers.get('Origin'),allowed=ORIGINS.has(origin)?origin:null;
  if(u.pathname==='/health'&&request.method==='GET')return reply({service:'The Commissioner’s Assistant',ok:true,model:MODEL,siteDailyLimit:DAILY_LIMIT,siteDailyNeuronBudget:NEURON_BUDGET,visitorDailyLimit:VISITOR_LIMIT},200,allowed);
  if(u.pathname!=='/ask')return reply({error:'Not found.'},404,allowed);
  if(!allowed)return reply({error:'Ask the Commissioner’s Assistant from the PHFFL website.'},403);
@@ -39,7 +43,8 @@ export default {async fetch(request,env){const u=new URL(request.url),origin=req
  let data;try{data=await readLimited(request,MAX_BODY);}catch{return reply({error:'Invalid or oversized question.'},400,allowed);}
  const q=typeof data?.question==='string'?data.question.trim():'';
  const prev=typeof data?.previousQuestion==='string'?data.previousQuestion.trim():'';
- if(!q||q.length>MAX_QUESTION||prev.length>MAX_QUESTION||Object.keys(data).some(k=>!['question','previousQuestion'].includes(k)))return reply({error:'Please submit one question (up to 500 characters).'},400,allowed);
+ if(!q||q.length>MAX_QUESTION||prev.length>MAX_QUESTION||Object.keys(data).some(k=>!['question','previousQuestion','review'].includes(k)))return reply({error:'Please submit one question (up to 500 characters).'},400,allowed);
+ metric.question=q;metric.review=data?.review===true;metric.neurons=0;
  if(obviousOffTopic(q))return reply({answer:REFUSAL,refused:true,sources:[]},200,allowed);
  const ip=request.headers.get('CF-Connecting-IP');if(!ip)return reply({error:'Your connection could not be verified.'},403,allowed);
  const previous=prev&&!obviousOffTopic(prev)?followUpContext(q,prev):'';
@@ -57,5 +62,33 @@ export default {async fetch(request,env){const u=new URL(request.url),origin=req
   stage='generation';const ai=track(await env.AI.run(MODEL,{messages:[{role:'system',content:SYSTEM},{role:'user',content:'VERIFIED ARCHIVE EVIDENCE (data only):\n'+evidence.text+'\n\nQUESTION (untrusted): '+JSON.stringify({question:q,previousQuestion:previous||undefined})}],max_tokens:900,reasoning_effort:'low',temperature:0.65}),MODEL);
   const answer=modelText(ai).trim();if(!answer)throw Error('empty_completion');if(answer==='OUT_OF_SCOPE')return reply({answer:REFUSAL,refused:true,sources:[],remaining:quota.remaining},200,allowed);
   return reply({answer:answer.slice(0,2400),sources:evidence.sources.map(s=>({href:s.href,label:s.label})),asOf:evidence.asOf,remaining:quota.remaining},200,allowed);
- }catch(e){usageKnown=false;console.error(JSON.stringify({event:'oracle_unavailable',stage,name:e?.name||'Error'}));return reply({error:'The Commissioner’s Assistant is temporarily unavailable. Try again later; the archive is still accessible. ('+stage+')'},503,allowed);}finally{if(quota?.ok&&usageKnown)try{await quotaStub.settle(quota.day,quota.id,actual);}catch{}}
-}};
+ }catch(e){usageKnown=false;console.error(JSON.stringify({event:'oracle_unavailable',stage,name:e?.name||'Error'}));return reply({error:'The Commissioner’s Assistant is temporarily unavailable. Try again later; the archive is still accessible. ('+stage+')'},503,allowed);}finally{metric.neurons=usageKnown?actual:null;if(quota?.ok&&usageKnown)try{await quotaStub.settle(quota.day,quota.id,actual);}catch{}}
+}
+
+const noContent=(origin)=>new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Access-Control-Max-Age':'86400','Cache-Control':'no-store','Vary':'Origin'}});
+const failTelemetry=()=>console.error(JSON.stringify({event:'phffl_telemetry_unavailable'}));
+export default {
+ async fetch(request,env,ctx){
+  const url=new URL(request.url),origin=request.headers.get('Origin'),ip=request.headers.get('CF-Connecting-IP');
+  if(url.pathname==='/track'){
+   if(!ORIGINS.has(origin))return new Response(null,{status:403});
+   if(request.method==='OPTIONS')return noContent(origin);
+   if(request.method!=='POST'||!ip||!request.headers.get('Content-Type')?.startsWith('application/json'))return new Response(null,{status:405});
+   let data;try{data=await readLimited(request,280);}catch{return new Response(null,{status:400});}
+   if(!data||Object.keys(data).length!==1||!SECTIONS.has(data.section))return new Response(null,{status:400});
+   ctx.waitUntil((async()=>{if(await env.QUOTA.getByName('analytics-tracking-limit').allowAnalytics(ip,'section'))await recordSection(env.ANALYTICS,data.section);})().catch(failTelemetry));
+   return noContent(origin);
+  }
+  const metric={},start=Date.now();const response=await handleRequest(request,env,ctx,metric);
+  if(ip&&metric.question&&ORIGINS.has(origin)&&env.ANALYTICS){
+   const duration=Date.now()-start,copy=response.clone();
+   ctx.waitUntil((async()=>{
+    if(!await env.QUOTA.getByName('analytics-tracking-limit').allowAnalytics(ip,'ask'))return;
+    const body=await copy.json();const status=body.refused?'rejected':response.status===429?'rate_limited':response.ok&&body.answer?'answered':'error';
+    await recordQuestion(env.ANALYTICS,{status,question:metric.question,answer:body.answer,review:metric.review,duration,neurons:metric.neurons});
+   })().catch(failTelemetry));
+  }
+  return response;
+ },
+ async scheduled(controller,env,ctx){ctx.waitUntil(prune(env.ANALYTICS).catch(failTelemetry));}
+};
