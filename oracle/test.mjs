@@ -44,5 +44,5 @@ answer=ask('Who are the active owners?');assert(answer.directAnswer.includes('Th
 answer=ask('Who is the worst all-time owner?');assert(!get(answer,rankingLabel).ranking.some(r=>r.owner==='Aaron Thompson'));
 answer=ask('Who is most clutch owner?');assert(get(answer,rankingLabel).ranking.every(r=>r.membership==='Current'));
 const html=readFileSync(new URL('../public/oracle.html',import.meta.url),'utf8'),js=readFileSync(new URL('../public/oracle.js',import.meta.url),'utf8');
-assert(!html.includes('type="checkbox"'));assert(html.includes('oracle-review-notice'));assert(html.includes('30 days'));assert(js.includes('navigator.globalPrivacyControl!==true'));assert(js.includes('navigator.doNotTrack!=="1"'));assert(js.includes('recentQuestions:previousQuestions.slice(-3)'));
+assert(!html.includes('type="checkbox"'));assert(html.includes('oracle-review-notice'));assert(html.includes('30 days'));assert(js.includes('navigator.globalPrivacyControl!==true'));assert(js.includes('navigator.doNotTrack!=="1"'));assert(js.includes('...memoryPayload()'));assert(js.includes('conversation.push({question,answer:'));assert(js.includes('conversation=[];count()'));
 console.log('Clutch, luck, all seven commissioner follow-ups, context independence, and review footer regressions passed.');

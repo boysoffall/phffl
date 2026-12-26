@@ -48,7 +48,7 @@ function intent(q){
 export function metricIntent(question,previous=[]){
  const q=normalize(question);let v=intent(q);if(v)return v;
  if(nonOwner.test(q)||otherScope.test(q))return null;
- const dependent=/^(?:and\b|what about\b|how about\b|among\b|only\b|those\b|of those\b|which of\b|yes but\b|ok\b|okay\b|so\b|then\b|but\b|why\b|how so\b|what if\b)|\b(?:him|her|them|their|they|those|that owner|that ranking|he|she)\b/.test(q);
+ const dependent=/^(?:and\b|what about\b|how about\b|among\b|only\b|those\b|of those\b|which of\b|yes but\b|ok\b|okay\b|so\b|then\b|but\b|why\b|how so\b|what if\b|back to\b|go back\b|return to\b|earlier\b)|\b(?:him|her|them|their|they|those|that owner|that ranking|he|she|his|hers|earlier|previously|originally|first question|first answer|you said|you mentioned)\b/.test(q);
  if(!dependent||q.length>220)return null;
  // A fresh, explicit metric always wins. Borrow a metric only for a genuine elliptical follow-up.
  const old=[...previous].reverse().map(x=>intent(normalize(x))).find(Boolean);
@@ -92,7 +92,7 @@ export function analyticRanking(question,D,ownerNames=[],previous=[],year=0,opti
  if(options.playerMatched&&!ownerNames.length&&!/\b(owners?|managers?|phffl|league)\b/.test(q))return null;
  if(/\b(nfl|fantasy football players|how to|what is clutch|define clutch)\b/.test(q))return null;
  if(!ownerNames.length&&!/\b(who|which|rank|ranking|best|worst|highest|lowest|most|least|list|show|owners?|managers?|players? in phffl|what about|how about|why|how so|among|only)\b/.test(q))return null;
- const scope=analyticsScope(question)||previous.slice().reverse().map(analyticsScope).find(Boolean)||'current';
+ const scope=analyticsScope(question)||previous.slice().reverse().filter(p=>{const old=intent(normalize(p));return !old||old.kind===v.kind;}).map(analyticsScope).find(Boolean)||'current';
  const members=D.owners.filter(o=>scope==='all'||(scope==='current'?o.membership_status==='Current':o.membership_status!=='Current'));
  // Named former owners can still be described; they cannot enter active-owner rankings.
  const allOwners=D.owners.filter(o=>members.includes(o)||ownerNames.includes(o.owner_name));
