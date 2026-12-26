@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {parsePlan,runQuery,executePlan,describe} from './analyst.mjs';
+import {parsePlan,runQuery,executePlan,describe,groundPeriod} from './analyst.mjs';
 const load=n=>JSON.parse(readFileSync(new URL('../public/'+n+'.json',import.meta.url)));
 const D=load('data'),P=load('players'),H=load('draft-history');
 const run=(metric,args={})=>runQuery({metric,...args},D,P,H);
@@ -37,4 +37,8 @@ assert.equal(parsePlan('{"intent":"rank","queries":[{"metric":"wins","minGames":
 const plan=parsePlan('{"intent":"compare","queries":[{"metric":"ppg","owners":["Taylor Conlon","Tom Beenken"],"from":2024},{"metric":"winPct","owners":["Taylor Conlon"],"opponents":["Tom Beenken"]}]}',D);
 assert.equal(executePlan(plan,D,P,H).length,2);
 assert.equal(describe(D).owners.filter(o=>o.current).length,12);
+const base={intent:'rank',queries:[{metric:'benchGapPerGame',scope:'current'}]};
+assert.deepEqual(groundPeriod(base,'What about just this season?',D).queries[0],{metric:'benchGapPerGame',scope:'current',from:D.sync.latestYear,to:D.sync.latestYear});
+assert.equal(groundPeriod(base,'Compare this season vs 2024',D),base);
+assert.equal(groundPeriod(base,'Who has most wins since 2023?',D),base);
 console.log('Analyst: 28 assertions across roster, coverage, lineup, rivalry, scores, streaks, consistency, clutch, luck, trades, picks, players, championships, safe plans and multi-metric comparisons passed.');
