@@ -21,3 +21,28 @@ const trade=get(evidence('What was the most lopsided trade in league history?'),
 const picks=get(evidence('Who is the best rookie draft owner?'),'Rookie draft owner grades (average of completed scored picks; sample size matters)');assert(picks.length>0&&picks[0].graded>0);
 for(const q of ['How many championships does the Godfather have?','Which QB scored the most PHFFL points?','What were the results of the 2026 week 15 games?','What did the Boys of Fall draft in 2026?','What are the league dues and payouts?','Explain trade tribunal','Who scored the most points in history?','What are rookie draft steals?','2026 playoff game']){const e=evidence(q);assert(e.text.length<=11501,q);assert(e.sources.every(s=>/^#[a-z]+$/.test(s.href)),q);}
 console.log('Oracle evidence, rankings, coverage, scope checks and context bounds passed.');
+
+// Regression: commissioner conversation, exact metrics, cohort and UI notice.
+const activeRows=D.owners.filter(o=>o.membership_status==='Current'&&o.wins+o.losses+o.ties>0);
+const lowActive=[...activeRows].sort((a,b)=>a.win_pct-b.win_pct)[0];
+const played=(name,phase,margin=Infinity)=>D.games.filter(g=>(g.a===name||g.b===name)&&g.phase===phase&&Math.abs(Math.round((g.sa-g.sb)*100)/100)<=margin);
+function independentPct(gs,n){return gs.reduce((sum,g)=>sum+(g.winner===n?1:g.winner&&[g.a,g.b].includes(g.winner)?0:g.sa===g.sb?0.5:(g.a===n?g.sa>g.sb:g.sb>g.sa)?1:0),0)/gs.length*100;}
+const clutch=activeRows.map(o=>({owner:o.owner_name,close:played(o.owner_name,'Regular',10),post:played(o.owner_name,'Postseason')})).filter(x=>x.close.length>=10&&x.post.length>=10).map(x=>({...x,score:0.6*independentPct(x.post,x.owner)+0.4*independentPct(x.close,x.owner)})).sort((a,b)=>b.score-a.score);
+const topClutch=clutch[0].owner,lowClutch=clutch.at(-1).owner;
+let history=[];
+const ask=q=>{const e=buildEvidence(q,D,P,H,history.at(-1)||'',history);history=[...history.slice(-2),q];return e;};
+let answer=ask('Who is the most clutch owner?');assert(answer.directAnswer.includes(topClutch));assert(answer.directAnswer.includes('60%'));assert(answer.directAnswer.includes('consolation'));
+answer=ask('Who is the least clutch owner');assert(answer.directAnswer.includes(lowClutch));assert(!answer.directAnswer.startsWith('There are'));
+answer=ask('Yes but who is the least clutch');assert(answer.directAnswer.includes(lowClutch));
+answer=ask('I though Nate had a lower win %');assert(answer.directAnswer.includes('Nathan Pierce'));assert(answer.directAnswer.includes('42.60%'));assert(!answer.directAnswer.includes('only current owner'));
+answer=ask('But you originally said Quin has the lower win % from all active owners');assert(answer.directAnswer.includes('Quin Pelz'));assert(answer.directAnswer.includes(lowActive.owner_name));assert(answer.directAnswer.includes('earlier answer was wrong'));
+answer=ask('Then how did you know Nate’s win % if it’s not recorded');assert(answer.directAnswer.includes('That record is documented'));assert(answer.directAnswer.includes('Nathan Pierce'));assert(answer.directAnswer.includes(String(activeRows.length)+' eligible owners'));
+answer=ask('Ok so who has the lowest win % among active owners');assert(answer.directAnswer.includes(lowActive.owner_name));
+answer=ask('So who is the least clutch?');assert(answer.directAnswer.includes(lowClutch));assert(answer.directAnswer.includes('clutch index'));
+for(const q of ['Who is most unlucky?','Who is most lucky?','Who is most underachieving?','Who is most overrated?']){const e=ask(q);assert(e.directAnswer.includes('all-play expectation'),q);assert(e.directAnswer.includes('30 games'),q);assert(get(e,rankingLabel).ranking.every(r=>r.games>=30));}
+answer=ask('Who are the active owners?');assert(answer.directAnswer.includes('There are 12 current PHFFL owners'));
+answer=ask('Who is the worst all-time owner?');assert(!get(answer,rankingLabel).ranking.some(r=>r.owner==='Aaron Thompson'));
+answer=ask('Who is most clutch owner?');assert(get(answer,rankingLabel).ranking.every(r=>r.membership==='Current'));
+const html=readFileSync(new URL('../public/oracle.html',import.meta.url),'utf8'),js=readFileSync(new URL('../public/oracle.js',import.meta.url),'utf8');
+assert(!html.includes('type="checkbox"'));assert(html.includes('oracle-review-notice'));assert(html.includes('30 days'));assert(js.includes('navigator.globalPrivacyControl!==true'));assert(js.includes('navigator.doNotTrack!=="1"'));assert(js.includes('recentQuestions:previousQuestions.slice(-3)'));
+console.log('Clutch, luck, all seven commissioner follow-ups, context independence, and review footer regressions passed.');
