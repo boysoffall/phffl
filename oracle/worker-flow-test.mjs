@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,unlinkSync} from 'node:fs';
-import {describe,parsePlan,executePlan} from './analyst.mjs';
+import {describe,parsePlan,groundPeriod,executePlan} from './analyst.mjs';
 import {buildEvidence} from './evidence.mjs';
 const load=n=>JSON.parse(readFileSync(new URL('../public/'+n+'.json',import.meta.url)));
 const D=load('data'),P=load('players'),H=load('draft-history');
@@ -11,7 +11,7 @@ try{
  const {default:worker}=await import(path);
  const calls=[];let settled;
  const quota={reserve:async()=>({ok:true,id:'test',day:'2026-12-26',remaining:19}),settle:async(...args)=>{settled=args;}};
- const archive={catalog:async()=>describe(D),analyze:async(raw,q,previous,recent,answer)=>{const plan=parsePlan(raw,D);if(!plan)return {invalid:true};const results=executePlan(plan,D,P,H);const ref=plan.queries.some(q=>q.metric==='reference')?buildEvidence(q,D,P,H,previous,recent,answer):null;return {plan,results,reference:ref?.text||'',sources:[{href:'#sources',label:'coverage'}],asOf:D.asOf};}};
+ const archive={catalog:async()=>describe(D),analyze:async(raw,q,previous,recent,answer)=>{const parsed=parsePlan(raw,D);if(!parsed)return {invalid:true};const plan=groundPeriod(parsed,q,D);const results=executePlan(plan,D,P,H);const ref=plan.queries.some(q=>q.metric==='reference')?buildEvidence(q,D,P,H,previous,recent,answer):null;return {plan,results,reference:ref?.text||'',sources:[{href:'#sources',label:'coverage'}],asOf:D.asOf};}};
  const answers=[
   'ALLOW',
   JSON.stringify({intent:'rank',queries:[{metric:'benchGapPerGame',scope:'current'}]}),
