@@ -2,10 +2,43 @@
   "main_module": "worker.mjs",
   "compatibility_date": "2026-12-25",
   "bindings": [
-    {"name":"AI","type":"ai"},
-    {"name":"QUOTA","type":"durable_object_namespace","class_name":"OracleQuota"},
-    {"name":"ARCHIVE","type":"durable_object_namespace","class_name":"ArchiveEvidence"}
+    {
+      "name": "AI",
+      "type": "ai"
+    },
+    {
+      "name": "QUOTA",
+      "type": "durable_object_namespace",
+      "class_name": "OracleQuota"
+    },
+    {
+      "name": "ARCHIVE",
+      "type": "durable_object_namespace",
+      "class_name": "ArchiveEvidence"
+    },
+    {
+      "name": "ANALYTICS",
+      "type": "d1",
+      "database_id": "66c392b1-29b4-4f88-aebb-6db175623b42"
+    }
   ],
-  "migrations": {"new_tag":"v1","new_sqlite_classes":["OracleQuota","ArchiveEvidence"]},
-  "observability":{"enabled":true,"head_sampling_rate":0.1,"logs":{"enabled":true,"invocation_logs":false},"traces":{"enabled":true,"head_sampling_rate":0.1}}
+  "migrations": {
+    "new_tag": "v1",
+    "new_sqlite_classes": [
+      "OracleQuota",
+      "ArchiveEvidence"
+    ]
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": false
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  }
 }
