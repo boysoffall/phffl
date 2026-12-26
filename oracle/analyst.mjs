@@ -133,5 +133,16 @@ export function runQuery(q,D,P,H){
  if(q.metric==='champions')return {metric:q.metric,rows:D.championships.filter(s=>c.date(s.season)&&(!q.owners?.length||q.owners.includes(s.champion)||q.owners.includes(s.runner_up))),method:'Documented championships; runner-up coverage varies.',source:'#champions'};
  return {metric:'reference',rows:[],source:'#sources'};
 }
+// Resolve unambiguous relative season filters against league time, not model or host time.
+// Do not override a comparison/range, where the planner must select distinct periods.
+export function groundPeriod(plan,question,D){
+ const q=String(question).toLowerCase(),latest=describe(D).latestYear,years=[...new Set((q.match(/\b20[0-9]{2}\b/g)||[]).map(Number))];
+ if(/\b(?:since|through|between|before|after|until|versus|vs\.?|compared|compare|all[- ]time|career|historically)\b/.test(q)||years.length>1)return plan;
+ const thisYear=/\b(?:this|current) (?:season|year)\b/.test(q),lastYear=/\b(?:last|previous) (?:season|year)\b/.test(q);
+ if(thisYear&&lastYear||years.length&&(thisYear||lastYear))return plan;
+ const y=thisYear?latest:lastYear?latest-1:years.length===1?years[0]:null;
+ if(!y)return plan;
+ return {...plan,queries:plan.queries.map(k=>k.metric==='reference'?k:{...k,from:y,to:y})};
+}
 export function executePlan(plan,D,P,H){return plan.queries.map(q=>runQuery(q,D,P,H));}
 export const metricLabel=k=>ALL[k]||k;
