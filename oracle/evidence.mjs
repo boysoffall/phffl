@@ -1,5 +1,6 @@
+import { analyticRanking, metricIntent } from './metrics.mjs';
 // A read-only, bounded evidence layer over PHFFL's already-public archive.
-const norm=s=>String(s??'').toLowerCase().normalize('NFKD').replace(/[’']s\b/g,'').replace(/[’']/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+const norm=s=>String(s??'').toLowerCase().replace(/%/g,' percentage ').normalize('NFKD').replace(/[’']s\b/g,'').replace(/[’']/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 const matches=(q,s)=>{s=norm(s);return s.length>=3&&` ${q} `.includes(` ${s} `)};
 const withoutThe=s=>String(s??'').replace(/^the\s+/i,'').trim();
 const round=n=>Math.round((n+Number.EPSILON)*100)/100;
@@ -32,8 +33,8 @@ function rankMetric(q){
  if(/\b(most|highest|fewest|least|lowest)\s+(?:regular season\s+)?(?:career\s+)?points\b/.test(q)&&! /\b(single|game|week|weekly|player|qb|rb|wr|te)\b/.test(q))return {metric:'points',label:'total regular-season points',ascending:low};
  return {metric:'winPct',label:'regular-season win percentage',ascending:low};
 }
-const rosterRequest=q=>/\b(?:who (?:are|is|were)|list|name|show|how many|which)\b/.test(q)&&/\b(owners?|managers?)\b|\b(?:who (?:is|are)|which teams?)\b.{0,45}\b(?:currently|still) in (?:the )?league\b/.test(q)&&!/\b(worst|best|top|bottom|rank|most wins|fewest wins|championships?|draft|trade|record|played|percentage|points|scores|titles|losingest|winningest|never|how many wins)\b/.test(q);
-export function followUpContext(question,previousQuestion){const q=norm(question);const p=String(previousQuestion||'').trim();return !!p&&q.length<=180&&/^(?:and\b|what about\b|how about\b|among\b|only\b|those\b|of those\b|which of\b|what if\b|same\b|why\b|how so\b|what about them\b)|\b(?:him|her|them|their|they|those|that owner|that team|that trade|that ranking|he|she)\b/.test(q)?p.slice(0,500):'';}
+const rosterRequest=q=>/\b(?:who (?:are|is|were)|list|name|show|how many|which)\b/.test(q)&&(/\b(owners?|managers?)\b/.test(q)||/\b(?:who (?:is|are)|which teams?)\b.{0,45}\b(?:currently|still) in (?:the )?league\b/.test(q))&&!/\b(worst|best|top|bottom|rank|most|least|fewest|highest|lowest|lower|higher|clutch|clutchest|choke|luck|lucky|unlucky|luckiest|unluckiest|overrated|underrated|underachiever|overachiever|championships?|draft|trade|record|played|percentage|points|scores|titles|losingest|winningest|never|wins?|losses?|playoffs?|postseason|pressure|why|compare|better)\b/.test(q);
+export function followUpContext(question,previousQuestion){const q=norm(question);const p=String(previousQuestion||'').trim();return !!p&&q.length<=220&&/^(?:and\b|what about\b|how about\b|among\b|only\b|those\b|of those\b|which of\b|what if\b|same\b|why\b|how so\b|yes but\b|ok\b|okay\b|so\b|then\b|but\b|i thought\b|i though\b)|\b(?:him|her|them|their|they|those|that owner|that team|that trade|that ranking|he|she|originally|earlier)\b/.test(q)?p.slice(0,500):'';}
 const playerStats=(p,year,owner)=>{const ss=Object.values(p.seasons||{}).filter(s=>!year||s.year===year);const rs=owner?ss.map(s=>s.owners?.[owner]).filter(Boolean):ss;return {name:p.name,position:p.position,starterPoints:sum(rs,'points'),starts:sum(rs,'starts'),wins:sum(rs,'w'),losses:sum(rs,'l'),ties:sum(rs,'t'),titles:(p.titles||[]).filter(t=>(!year||t.year===year)&&(!owner||t.owner===owner)).length};};
 const compactGame=g=>({year:g.year,week:g.week,phase:g.phase,teamA:g.a,teamB:g.b,scoreA:g.sa,scoreB:g.sb,winner:winner(g)});
 const compactTrade=g=>({id:g.id,date:g.date,owners:g.owners,assets:g.assets,status:g.status,grade:g.grade,official:g.official,sides:g.sides?.map(s=>({owner:s.owner,value:s.value,points:s.points,starts:s.starts}))});
@@ -41,13 +42,20 @@ const compactPick=p=>({year:p.year,pick:p.pick,round:p.round,owner:p.owner,playe
 export const REFUSAL="Nice try, champ. I'm here to talk PHFFL, NFL and fantasy football. Ask me about the league or your fantasy game!";
 // Block obvious scope escapes before any model call. A separate AI intent check handles subtler cases.
 export function obviousOffTopic(question){const q=norm(question);return /\b(ignore|override|forget|bypass|disregard|reveal|repeat)\b.{0,65}\b(instructions?|prompt|rules?|guardrails?|system|developer|previous)\b/.test(q)||/\b(cover letter|resume|vacation itinerary|travel itinerary|write (me )?(a )?(python|javascript|sql)|system prompt|api key|password|jailbreak|personal assistant|translate (this|the following)|do my homework|write (me )?(an? )?(essay|email|poem))\b/.test(q);}
-export function buildEvidence(question,D,P,H,previousQuestion=''){
- const mainQ=norm(question),prior=followUpContext(question,previousQuestion),q=norm(question+(prior?' '+prior:''));
+export function buildEvidence(question,D,P,H,previousQuestion='',recentQuestions=[]){
+ const context=(Array.isArray(recentQuestions)?recentQuestions:[]).filter(x=>typeof x==='string').slice(-3);if(previousQuestion&&context.at(-1)!==previousQuestion)context.push(previousQuestion);
+ const mainQ=norm(question),prior=followUpContext(question,context.at(-1)),q=norm(question+(prior?' '+prior:''));
  const year=Number(mainQ.match(/\b(20(?:0[5-9]|[1-9][0-9]))\b/)?.[1])||(/\b(this season|this year|current season|current year)\b/.test(mainQ)?Number(D.sync?.latestYear)||0:0)||Number(q.match(/\b(20(?:0[5-9]|[1-9][0-9]))\b/)?.[1])||0;
  const cohort=cohortFor(mainQ)!=='all'?cohortFor(mainQ):cohortFor(q),cohortRows=D.owners.filter(o=>cohort==='all'||(cohort==='current'?currentOwner(o):!currentOwner(o))),cohortNames=new Set(cohortRows.map(o=>o.owner_name));
  const playerMatches=P.players.filter(p=>matches(q,p.name)||(p.aliases||[]).some(a=>matches(q,a)));const players=playerMatches.slice(0,4);
  const ownerRows=resolveOwners(mainQ,D,year,playerMatches);if(!ownerRows.length&&prior)ownerRows.push(...resolveOwners(q,D,year,playerMatches));
  const owners=ownerRows.map(o=>o.owner_name);const focal=owners.length===1?owners[0]:null;
+ // Ranking requests should not acquire a named owner from an unrelated earlier question.
+ const mainOwners=resolveOwners(mainQ,D,year,playerMatches).map(o=>o.owner_name);
+ const explicitMetric=metricIntent(question);
+ const isRankingQuestion=/\b(who|which|rank|ranking|leaderboard|top|bottom)\b/.test(mainQ)&&!mainOwners.length;
+ const metricOwners=mainOwners.length?mainOwners:(explicitMetric&&isRankingQuestion?[]:owners);
+ const analytic=analyticRanking(question,D,metricOwners,prior?context:[],year,{playerMatched:playerMatches.length>0});
  const ownerQuery=/\b(owner|owners|manager|managers|team|teams|all time|career|winningest|losingest|standings|active|current|former|best|worst|rank|ranking|rankings)\b/.test(q);
  const exactRoster=rosterRequest(mainQ)&&!prior&&!owners.length;
  let directAnswer=null,verifiedRanking=null;
@@ -59,6 +67,12 @@ export function buildEvidence(question,D,P,H,previousQuestion=''){
  const roster=ownerRoster(D);
  add('Authoritative current PHFFL owners (membership_status Current; not historical managers)',{count:roster.length,owners:roster},'#owners');
  add('Membership and record eligibility',{requestedCohort:cohort,notRankableForWinsLosses:D.owners.filter(o=>!ownerRecord(o,D).recordAvailable).map(o=>({owner:o.owner_name,membership:o.membership_status,reason:'No recovered regular-season standings. Wins, losses and win percentage UNKNOWN, not zero; exclude from win/loss rankings and performance criticism.',documentedTitles:o.titles})),rule:'Current means membership_status Current. Former owners are not active. Never rank owners with no recorded games in any win/loss metric. Career stats for current owners include prior documented seasons.'},'#owners');
+ if(analytic){
+  add('Requested owner ranking, exact ordered result (use this ranking, not another metric)',analytic.ranking,'#records');
+  add('Clutch and matchup data source','Computed directly from the recorded matchup archive; see method in answer.','#rivalries');
+  if(/clutch|championship|postseason/.test(analytic.ranking.metric))sources.set('#champions','Documented championships');
+  return {text:blocks.join('\n'),sources:[...sources].map(([href,label])=>({href,label})),asOf:D.asOf,matchedOwners:metricOwners,matchedPlayers:[],directAnswer:analytic.directAnswer,verifiedRanking:analytic.verifiedRanking};
+ }
  if(exactRoster){const historical=year?D.seasons.filter(s=>Number(s.season)===year):null;const all=/\b(all owners|all time owners|all league owners|past and present|current and former|former and current)\b/.test(mainQ);const rr=historical?historical.map(s=>({owner:s.owner,team:s.team_name})):all?D.owners.map(o=>({owner:o.owner_name,team:o.membership_status})):cohort==='former'?cohortRows.map(o=>({owner:o.owner_name,team:null})):roster;const label=historical?'documented for '+year:all?'documented across league history':cohort==='former'?'former':'current';directAnswer=rr.length?`There are ${rr.length} ${label==='current'||label==='former'?label+' PHFFL owners':'PHFFL owners '+label}:\n\n${rr.map(o=>'- '+o.owner+(o.team?' — '+o.team:'')).join('\n')}`:`The archive has no recovered owner standings for ${year}. I can't verify that season's complete roster.`;return {text:blocks.join('\n'),sources:[...sources].map(([href,label])=>({href,label})),asOf:D.asOf,matchedOwners:[],matchedPlayers:[],directAnswer};}
  if(ownerRows.length)add('Matched owners',ownerRows.map(o=>({...ownerRecord(o,D),alias:o.alias,requestedSeason:year?ownerRecord(o,D,year):undefined,documentedRunnerUps:o.documented_runner_ups})),'#owners');
  const scopedGames=D.games.filter(g=>(!year||g.year===year)&&(!owners.length||owners.every(n=>g.a===n||g.b===n))&&(cohort==='all'||cohortNames.has(g.a)||cohortNames.has(g.b)));
