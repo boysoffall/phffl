@@ -35,8 +35,13 @@ export function relationQuery(q,D,P,H,c){
  const source=cohort==='hof'||cohort==='nonHof'?'#players':credit==='drafted'?'#drafts':credit==='champion'?'#champions':'#players';
  const creditLabel={started:'started',primaryPoints:'primarily produced (by starter points)',primaryStarts:'primarily produced (by starts)',drafted:'drafted',champion:'with a documented championship'}[credit]||credit;
  const def=q.metric==='distinctPlayers'?(cohort==='hof'?'PHFFL Hall of Famers':cohort==='championship'?'Championship players':cohort==='nonHof'?'Non-inducted players':'Distinct players')+' '+creditLabel:q.metric==='distinctOwners'?'Fantasy owners linked by '+creditLabel:RELATION_METRICS[q.metric],coverage=relationCatalog(P,H);
- const period=[c.from,c.to],phase=c.phase,scope=c.scope,grouping=c.group;
- const base={metric:q.metric,definition:def,scope,period,phase,group:grouping,credit,playerCohort:cohort,source,direction:c.dir===1?'ascending':'descending'};
+ const requestedPeriod=[c.from,c.to],phase=c.phase,scope=c.scope,grouping=c.group;
+ const actualYears=credit==='drafted'?[...(P?.rookieDraft?.picks||[]).map(p=>+p.year),...(H?.boards||[]).map(b=>+b.year)]:credit==='champion'?(P?.players||[]).flatMap(p=>titleRows(p).map(t=>+t.year)):coverage.starterCoverageYears;
+ const years=[...new Set(actualYears.filter(y=>Number.isFinite(y)&&c.date(y)))].sort((a,b)=>a-b);
+ const period=years.length?[years[0],years.at(-1)]:null;
+ const archiveYears=[...new Set(actualYears.filter(Number.isFinite))].sort((a,b)=>a-b);
+ const archivePeriod=archiveYears.length?[archiveYears[0],archiveYears.at(-1)]:null;
+ const base={metric:q.metric,definition:def,scope,period,requestedPeriod,archivePeriod,phase,group:grouping,credit,playerCohort:cohort,source,direction:c.dir===1?'ascending':'descending'};
  const fail=(status,method,extra={})=>({...base,status,eligibleCount:0,rows:[],method,...extra});
  if(!Array.isArray(P?.players))return fail('unavailable','Player identity archive is not available.');
  if((cohort==='hof'||cohort==='nonHof')&&!Array.isArray(P?.hallOfFame?.members))return fail('unavailable','PHFFL induction registry is not available in this snapshot.');
@@ -114,7 +119,7 @@ export function relationQuery(q,D,P,H,c){
  }
  out.sort((a,b)=>c.dir*(a.value-b.value)||String(a.owner||a.player||a.year||a.position).localeCompare(String(b.owner||b.player||b.year||b.position)));
  const matchedPlayers=new Set(rows.map(r=>r.id)).size,associationCount=new Set(filtered.map(r=>r.id+'|'+r.owner)).size;
- const method='Counts '+COHORTS[cohort]+' using '+CREDITS[credit]+'. '+(credit==='drafted'?'Only matched draft identities count; unmatched selections are unknown, not zero. ':credit==='champion'?'Documented title appearances only, not a complete roster history. ':'Historical regular-season starter coverage is partial; this does not establish all teams a player was ever rostered on. ')+(cohort==='hof'?'Induction status is the PHFFL registry, not the NFL Hall of Fame. ':'')+(credit==='started'&&grouping==='owner'?' Primary counts credit the owner with the largest recorded points or starts total for each player league-wide within the requested period (ties share credit); this does not imply an absolute majority.':'');
+ const method='Counts '+COHORTS[cohort]+' using '+CREDITS[credit]+'. '+(credit==='drafted'?'Only matched draft identities count; unmatched selections are unknown, not zero. ':credit==='champion'?'Documented title appearances only, not a complete roster history. ':'Documented regular-season owner-start records begin in 2010; some earlier ESPN weekly lineups are incomplete. These records do not establish every start or all teams a player was ever rostered on. ')+(cohort==='hof'?'Induction status is the PHFFL registry, not the NFL Hall of Fame. ':'')+(credit==='started'&&grouping==='owner'?' Primary counts credit the owner with the largest recorded points or starts total for each player league-wide within the requested period (ties share credit); this does not imply an absolute majority.':'');
  const provenance={population:coverage.players,selectedPlayers:selected.length,playersWithMatchingRelationship:matchedPlayers,matchingOwnerPlayerPairs:associationCount,...(credit==='drafted'?{matchedDrafts,unmatchedDrafts}:{}),...(cohort==='hof'?{registryMembers:coverage.hofMembers}:{}),starterCoverageYears:coverage.starterCoverageYears};
- return {...base,status:out.length?'matched':selected.length?'no_matching_relationship':'no_matching_players',eligibleCount:out.length,rows:out.slice(0,c.limit),method,provenance};
+ return {...base,status:out.length?'matched':selected.length?'no_matching_relationship':'no_matching_players',eligibleCount:out.length,returnedCount:Math.min(out.length,c.limit),truncated:out.length>c.limit,rows:out.slice(0,c.limit),method,provenance};
 }

@@ -6,7 +6,7 @@ const D=load('data'),P=load('players'),H=load('draft-history');
 const init={metric:'distinctPlayers',group:'owner',scope:'all',playerCohort:'hof',credit:'started'};
 const run=(args,dd=D,pp=P,hh=H)=>executePlan({intent:'rank',queries:[{...init,...args}]},dd,pp,hh)[0];
 const all=run({limit:22});
-assert.equal(all.status,'matched');assert.equal(all.provenance.registryMembers,42);assert.equal(all.provenance.playersWithMatchingRelationship,42);
+assert.equal(all.status,'matched');assert.deepEqual(all.period,[2010,2026]);assert.equal(all.requestedPeriod[0],2005);assert.equal(all.provenance.registryMembers,42);assert.equal(all.provenance.playersWithMatchingRelationship,42);
 assert.deepEqual(all.rows.slice(0,4).map(r=>[r.owner,r.value]),[['Taylor Malcom',21],['Quin Pelz',14],['Nathan Pierce',11],['Alex Vitzthum',10]]);
 assert(all.rows[0].players.includes('Randy Moss'));assert.equal(all.rows[0].primaryByPoints,7);assert.equal(all.rows[0].primaryByStarts,7);
 const primary=run({credit:'primaryPoints'});assert.equal(primary.rows[0].owner,'Taylor Malcom');assert.equal(primary.rows[0].value,7);
