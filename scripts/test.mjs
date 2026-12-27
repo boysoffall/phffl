@@ -121,6 +121,24 @@ if(playerData.hallOfFame?.outlooks){
  ctx.activePlayerId=active.id;
  assert.ok(vm.runInContext("playerProfile(activePlayerId)",ctx).includes("Hall of Fame outlook"));
  assert.ok(vm.runInContext("playerProfile(activePlayerId)",ctx).includes("1st ballot track"));
+ const scoreFields=["Career points","Peak performance","Longevity","Championships","Winning record"];
+ for(const m of h.members){
+  ctx.memberId=m.id;
+  const profile=vm.runInContext("playerProfile(memberId)",ctx);
+  assert.ok(profile.includes("Hall of Fame score breakdown")&&profile.includes("CURRENT CAREER SCORE")&&profile.includes("Inducted"),m.id);
+  assert.ok(scoreFields.every(field=>profile.includes(field)),m.id);
+  assert.ok(profile.includes(m.track==="founding"?"Permanent founding-era induction score":"Permanent induction score"),m.id);
+  if(m.track==="founding")assert.ok(profile.includes("70% early-career positional NFL production")&&profile.includes("30% best-three early-season ranks"),m.id);
+ }
+ const retired=h.outlooks.find(o=>["retired","inactive_two_seasons"].includes(o.status)&&!h.members.some(m=>m.id===o.id));
+ assert.ok(retired);
+ ctx.retiredId=retired.id;
+ const retiredProfile=vm.runInContext("playerProfile(retiredId)",ctx);
+ assert.ok(retiredProfile.includes("Hall of Fame score breakdown")&&scoreFields.every(field=>retiredProfile.includes(field)));
+ const defense=playerData.players.find(p=>p.position==="D/ST");
+ ctx.defenseId=defense.id;
+ assert.ok(vm.runInContext("playerProfile(defenseId)",ctx).includes("do not receive a Hall score"));
+
  vm.runInContext('state.playerView="active";state.playerOutlook="first-ballot"',ctx);
  const list=vm.runInContext("playersPage()",ctx);
  assert.ok(list.includes("Future Hall of Famers?")&&list.includes("Hall outlook")&&list.includes("1st ballot track"));
