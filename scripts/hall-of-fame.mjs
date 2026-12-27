@@ -87,3 +87,48 @@ export function careerOutlooks(players,currentYear){
   return {id:p.id,score:p.score,grade,status,starts:p.starts,bestPeak:p.bestPeak,nflSeasons,provisional:!p.qualified,components:p.components};
  }).sort((a,b)=>b.score-a.score||b.starts-a.starts||a.id.localeCompare(b.id));
 }
+
+// Defensive Legends: a permanent, season-level registry, independent of the
+// individual Hall's seats, retirement rules, and career scoring formula.
+export const DEFENSIVE_RULES=Object.freeze({version:1,minStarts:8,percentile:90,championshipBonus:5});
+function defensiveSeasonBook(players,through){
+ const rows=[];
+ for(const p of players.filter(p=>p.position==="D/ST"))for(const s of Object.values(p.seasons)){
+  const starts=s.starts-(s.postStarts||0),points=round(s.points-(s.postPoints||0));
+  if(s.year>through||starts<DEFENSIVE_RULES.minStarts||!Number.isFinite(points))continue;
+  const championship=p.titles.find(t=>t.year===s.year);
+  rows.push({id:p.id,name:p.name,season:s.year,points,starts,ppg:points/starts,championship:!!championship,championOwner:championship?.owner||null,titleGameStarter:p.titleStarts.includes(s.year),owners:Object.entries(s.owners||{}).sort((a,b)=>b[1].starts-a[1].starts||a[0].localeCompare(b[0])).map(([name])=>name)});
+ }
+ const points=rows.map(x=>x.points),ppgs=rows.map(x=>x.ppg);
+ return rows.map(x=>{
+  const pointsPercentile=100*percentile(points,x.points),ppgPercentile=100*percentile(ppgs,x.ppg);
+  const bonus=x.championship?DEFENSIVE_RULES.championshipBonus:0,threshold=DEFENSIVE_RULES.percentile-bonus;
+  return {...x,ppg:round(x.ppg),pointsPercentile:round(pointsPercentile),ppgPercentile:round(ppgPercentile),bonus,threshold,qualified:pointsPercentile>=threshold&&ppgPercentile>=threshold,population:rows.length};
+ }).sort((a,b)=>b.points-a.points||b.ppg-a.ppg||a.season-b.season||a.id.localeCompare(b.id));
+}
+export function defensiveLegends(players,through,previous=null,ready=true){
+ const old=previous?.version===DEFENSIVE_RULES.version?previous:null;
+ const members=(old?.members||[]).map(m=>{
+  const p=players.find(p=>p.position==="D/ST"&&(p.id===m.id||p.aliases?.includes(m.id)));
+  return p&&p.id!==m.id?{...m,id:p.id}:m;
+ });
+ const classes=[...(old?.classes||[])];
+ let evaluatedThrough=old?.through??null,population=old?.population??0;
+ const seen=new Set(members.map(m=>m.id+":"+m.season));
+ if(ready&&Number.isInteger(through)&&through>=2010&&(evaluatedThrough===null||through>evaluatedThrough)){
+  // The inaugural ballot evaluates every recovered completed season together.
+  // Subsequent ballots evaluate new seasons only, against history as of that season.
+  const first=evaluatedThrough===null,years=first?[through]:Array.from({length:through-evaluatedThrough},(_,i)=>evaluatedThrough+i+1);
+  for(const year of years){
+   const book=defensiveSeasonBook(players,year);
+   population=book.length;
+   const additions=book.filter(x=>x.qualified&&(first||x.season===year)&&!seen.has(x.id+":"+x.season));
+   for(const {qualified,...x} of additions){
+    members.push({...x,inductionYear:year+1,through:year});seen.add(x.id+":"+x.season);
+   }
+   classes.push({year:year+1,through:year,population,inducted:additions.length});
+   evaluatedThrough=year;
+  }
+ }
+ return {version:DEFENSIVE_RULES.version,rules:DEFENSIVE_RULES,through:evaluatedThrough,population,classes,members};
+}

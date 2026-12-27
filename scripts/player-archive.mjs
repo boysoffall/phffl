@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
-import {hallOfFame,careerOutlooks,OUTLOOK_RULES} from "./hall-of-fame.mjs";
+import {hallOfFame,careerOutlooks,OUTLOOK_RULES,defensiveLegends} from "./hall-of-fame.mjs";
 import {attachNflHistory,fetchNflDirectory} from "./nfl-history.mjs";
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const read=async p=>JSON.parse(await fs.readFile(path.join(root,p),"utf8"));
@@ -186,6 +186,7 @@ async function main(){
  out.hallOfFame.outlooks=careerOutlooks(out.players,data.sync.latestYear);
  out.hallOfFame.outlookRules=OUTLOOK_RULES;
  out.hallOfFame.outlookThrough=data.sync.latestYear;
+ out.hallOfFame.defensiveLegends=defensiveLegends(out.players,through,previous.defensiveLegends,ready);
  // Compute the Tribunal from the same verified league and player archive. Its
  // evidence cache lives in player-lineups, already persisted by the daily job.
  // An unavailable draft endpoint must not erase prior grades or player updates.
@@ -211,7 +212,7 @@ async function main(){
   console.error("Rookie draft refresh unavailable; previous results retained",String(draft.stderr||draft.error||"invalid output").slice(0,240));process.exitCode=2;
  }
  await write("public/players.json",out);
- await write("archive-data/hall-of-fame.json",{version:out.hallOfFame.version,classes:out.hallOfFame.classes,members:out.hallOfFame.registryMembers});
+ await write("archive-data/hall-of-fame.json",{version:out.hallOfFame.version,classes:out.hallOfFame.classes,members:out.hallOfFame.registryMembers,defensiveLegends:out.hallOfFame.defensiveLegends});
  console.log("Player archive",out.players.length,"players;",out.coverage.map(c=>c.year+":"+c.recovered+"/"+c.expected).join(", "));
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))await main();

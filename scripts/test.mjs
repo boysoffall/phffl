@@ -150,6 +150,41 @@ if(playerData.hallOfFame?.outlooks){
 }
 console.log("Career outlook grades, active-player rendering, score components, and ballot isolation passed.");
 
+import {defensiveLegends,DEFENSIVE_RULES} from "./hall-of-fame.mjs";
+// Twenty-one equal-start seasons create exact percentile increments of five.
+const defenseFixtures=Array.from({length:21},(_,i)=>({id:"d:"+i,name:"Defense "+i,position:"D/ST",seasons:{2025:{year:2025,starts:10,postStarts:2,points:100+i*8,postPoints:100,owners:{Owner:{starts:10}}}},titles:i===17?[{year:2025,owner:"Owner"}]:[],titleStarts:[]}));
+defenseFixtures.push({id:"short",name:"Short",position:"D/ST",seasons:{2025:{year:2025,starts:9,postStarts:2,points:999,postPoints:0}},titles:[],titleStarts:[]});
+const inauguralDefenses=defensiveLegends(defenseFixtures,2025,null,true);
+assert.equal(inauguralDefenses.population,21);
+assert.deepEqual(inauguralDefenses.members.map(m=>m.id),["d:20","d:19","d:18","d:17"]);
+const bonusDefense=inauguralDefenses.members.find(m=>m.id==="d:17");
+assert.equal(bonusDefense.threshold,85);assert.equal(bonusDefense.bonus,DEFENSIVE_RULES.championshipBonus);
+assert.equal(bonusDefense.titleGameStarter,false);assert.equal(bonusDefense.championOwner,"Owner");
+assert.equal(bonusDefense.starts,8);assert.equal(bonusDefense.points,136);assert.equal(bonusDefense.ppg,17);
+assert.deepEqual(defensiveLegends(defenseFixtures,2026,inauguralDefenses,false),inauguralDefenses);
+defenseFixtures[0].seasons[2026]={year:2026,starts:10,postStarts:0,points:300,postPoints:0};
+const futureDefenses=defensiveLegends(defenseFixtures,2026,inauguralDefenses,true);
+assert.equal(futureDefenses.through,2026);
+assert.deepEqual(futureDefenses.members.slice(0,4),inauguralDefenses.members);
+assert.deepEqual(futureDefenses.members.slice(4).map(m=>[m.id,m.season]),[["d:0",2026]]);
+assert.deepEqual(defensiveLegends(defenseFixtures,2026,futureDefenses,true),futureDefenses);
+const oldDefenses=playerData.hallOfFame.defensiveLegends;
+const liveDefenses=defensiveLegends(playerData.players,playerData.hallOfFame.through,oldDefenses,true);
+assert.ok(liveDefenses.members.every(m=>m.starts>=8&&m.pointsPercentile>=m.threshold&&m.ppgPercentile>=m.threshold&&m.threshold===(m.championship?85:90)));
+if(oldDefenses)assert.deepEqual(defensiveLegends(playerData.players,playerData.hallOfFame.through,oldDefenses,playerData.hallOfFame.ready),oldDefenses);
+if(liveDefenses.through===2025){assert.equal(liveDefenses.members.length,8);assert.equal(liveDefenses.population,123);assert.equal(liveDefenses.members[0].points,198);}
+ctx.liveDefenses=liveDefenses;
+vm.runInContext("P.hallOfFame.defensiveLegends=liveDefenses;state.playerView='defense'",ctx);
+const wing=vm.runInContext("playersPage()",ctx);
+assert.ok(wing.includes('Defensive Legends')&&wing.includes('85th percentile')&&wing.includes('Class of'));
+assert.ok(wing.includes('points-per-start percentiles')&&wing.includes('Winning title-game starter'));
+const defenseInductee=liveDefenses.members[0];ctx.defenseInducteeId=defenseInductee.id;
+assert.ok(vm.runInContext("playerProfile(defenseInducteeId)",ctx).includes('defense-plaque'));
+vm.runInContext("state.playerView='hof'",ctx);
+if(!oldDefenses)delete playerData.hallOfFame.defensiveLegends;
+console.log("Defensive Legends inaugural ballot, championship roster bonus, season cutoff, permanence, and wing rendering passed.");
+
+
 
 // Next-class view uses verified qualification, includes players finishing the
 // waiting period, and never reconsiders a permanent or suspended member.
