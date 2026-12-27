@@ -146,3 +146,12 @@
 /* Keep the Assistant one tap away in the mobile navigation. */
 @media(max-width:900px){.nav .nav-mobile>a.oracle-mobile-link{color:var(--red);font-weight:850}.nav .nav-mobile>a.oracle-mobile-link:hover{border-bottom-color:var(--red)}}
 @media(max-width:440px){.nav .nav-mobile{padding:0 8px;gap:0}.nav .nav-mobile>a{font-size:.82rem;padding:12px 6px}.nav #nav-toggle{font-size:.82rem;padding:8px 5px;white-space:nowrap}}
+
+/* Automatically advancing Hall induction announcement */
+.hof-next-class{display:flex;gap:24px;align-items:center;padding:15px 20px;margin:-8px 0 22px;border:1px solid var(--line);border-left:4px solid #c4a365;background:#fcfaf4;color:var(--ink)}
+.hof-next-label{flex:0 0 auto;min-width:148px;padding-right:24px;border-right:1px solid var(--line)}
+.hof-next-label .eyebrow{display:block;color:#84642a;font-size:.65rem;letter-spacing:.12em;margin:0 0 3px}
+.hof-next-label strong{display:block;font:700 1.25rem/1.2 Georgia,serif;color:#142c4b}
+.hof-next-detail strong{display:block;color:#142c4b;font-size:.95rem}
+.hof-next-detail p{color:var(--muted);font-size:.82rem;line-height:1.45;margin:3px 0 0}
+@media(max-width:600px){.hof-next-class{gap:9px;align-items:flex-start;flex-direction:column;padding:12px 14px;margin:-8px 0 17px}.hof-next-label{padding:0;border:0;min-width:0}.hof-next-detail strong{font-size:.9rem}.hof-next-label strong{font-size:1.2rem}}
