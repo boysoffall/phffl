@@ -2,3 +2,21 @@
 
 .oracle-message{scroll-margin-top:14px}.oracle-bubble strong{font-weight:750}
 
+
+
+/* Live, server-reported work stages. The motion indicates activity, not a completion estimate. */
+.oracle-loading{opacity:1;width:min(100%,510px)}
+.oracle-loading .oracle-bubble{padding:15px 16px;white-space:normal;border-left:3px solid var(--red,#a92e35)}
+.oracle-loading .oracle-bubble::after{content:none}
+.oracle-progress-head{display:flex;align-items:center;gap:9px;color:#142c4b;font-size:.95rem;line-height:1.35}
+.oracle-progress-head strong{flex:1;min-width:0}
+.oracle-progress-dot{background:var(--red,#a92e35);border-radius:50%;width:9px;height:9px;flex:none;animation:oracle-pulse 1.4s ease-in-out infinite}
+.oracle-progress-time{font-size:.75rem;font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
+.oracle-progress-track{height:3px;margin:12px 0;background:#e4ded2;overflow:hidden;border-radius:3px}
+.oracle-progress-track span{display:block;width:36%;height:100%;background:var(--red,#a92e35);border-radius:3px;animation:oracle-sweep 1.9s ease-in-out infinite}
+@keyframes oracle-sweep{from{transform:translateX(-110%)}to{transform:translateX(385%)}}
+.oracle-progress-steps{list-style:none;padding:0;margin:0;font-size:.78rem;color:var(--muted);line-height:1.5}
+.oracle-progress-steps:empty{display:none}
+.oracle-progress-steps li::before{content:'✓';color:#42644e;margin-right:7px;font-weight:700}
+.oracle-progress-note{font-size:.77rem;color:var(--muted);margin-top:5px}
+@media(prefers-reduced-motion:reduce){.oracle-progress-dot,.oracle-progress-track span{animation:none}.oracle-progress-track span{width:100%;opacity:.5}}
