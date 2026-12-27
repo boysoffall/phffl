@@ -122,3 +122,15 @@ export function directContextAnswer(question,plan,results){
  const lines=rows.map(r=>'**'+r.year+' '+(r.team||r.owner)+' ('+r.owner+'):** '+(r.championshipResult==='champion'?'Champions'+(r.runnerUp?', beating '+r.runnerUp+' in the final.':'.'):r.championshipResult==='runner-up'?'Lost the championship to '+r.champion+'.':'Did not win; '+r.champion+' was champion.'));
  return summary+'\n\n'+lines.join('\n');
 }
+
+// No arbitrary text or instructions can pass this narrow grammar. Only use it when the
+// remote topic classifier is unavailable, and still require a validated archive plan.
+export function safeContextQuestion(question){
+ const q=String(question??'').trim().toLowerCase().replace(/[?!.]+$/,'');
+ return /^(?:what is|what's|who has|who had) the (?:best|highest scoring|greatest) single season (?:in (?:phffl|league) history )?(?:by (?:a|an) (?:player|qb|rb|wr|te|quarterback|running back|wide receiver|tight end|kicker|defense|dst)|by (?:any|one) player)$/.test(q)||/^(?:is )?(?:the )?phffl (?:the )?(?:greatest|best) (?:fantasy football|fantasy) league (?:known to man|ever|of all time|in the world)$/.test(q)||/^(?:did (?:both|either|neither) (?:teams|squads) win (?:a|the) (?:ship|title|championship)|who was on (?:his|her|their|that) team)$/.test(q);
+}
+export function verifiedPlayerSeasonAnswer(results){
+ if(!results.length||!results.every(r=>r.metric==='playerPoints'&&r.group==='player_year'&&r.rows?.length&&Number.isFinite(r.rows[0].value)))return '';
+ const lines=results.map(r=>{const x=r.rows[0];return '**'+x.player+' ('+x.year+')** — '+x.value.toLocaleString('en-US',{maximumFractionDigits:2})+' points '+(r.phase==='regular'?'in the regular season':r.phase==='all'?'including the postseason':'in the postseason')+'.';});
+ return (results.length===2&&results[0].rows[0].player===results[1].rows[0].player?'Same player, two different seasons.\n\n':'')+lines.join('\n\n');
+}

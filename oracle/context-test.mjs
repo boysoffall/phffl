@@ -67,5 +67,7 @@ try{
  // Avoid relying on invented numbers in this mocked answer; "nine" is also verified.
  const banter=await request(q4);assert.match(banter.answer,/PHFFL/);assert.equal(calls.length,5);
  assert.equal(answers.length,0);
+ answers.push('');const fallback=await request(q5);assert.match(fallback.answer,/428 points in the regular season/);assert.match(fallback.answer,/497.8 points including the postseason/);assert.equal(calls.length,6);
+ assert.equal(answers.length,0);
  console.log('Worker fast paths: championship follow-up needs one classifier call; record and banter need classification + writing only.');
 }finally{unlinkSync(path);}

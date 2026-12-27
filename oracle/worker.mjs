@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { buildEvidence, obviousOffTopic, followUpContext } from './evidence.mjs';
 import { PLANNER, describe, parsePlan, groundPeriod, executePlan, metricLabel } from './analyst.mjs';
 import { draftProblems, verifiedAnswer } from './answer-guard.mjs';
-import { contextPlan, directContextAnswer } from './football-context.mjs';
+import { contextPlan, directContextAnswer, safeContextQuestion, verifiedPlayerSeasonAnswer } from './football-context.mjs';
 import { parseHistory, compactMemory } from './memory.mjs';
 import { SECTIONS, recordQuestion, recordSection, prune } from './telemetry.mjs';
 
@@ -43,7 +43,7 @@ export class ArchiveEvidence extends DurableObject {
 
 }
 async function handleRequest(request,env,ctx,metric,progress=()=>{}){const u=new URL(request.url),origin=request.headers.get('Origin'),allowed=ORIGINS.has(origin)?origin:null;
- if(u.pathname==='/health'&&request.method==='GET')return reply({service:'The Commissioner’s Assistant',ok:true,model:MODEL,analystVersion:9,reasoning:'context-aware football analysis, verified season-level records, conversational voice and live progress',siteDailyLimit:DAILY_LIMIT,siteDailyNeuronBudget:NEURON_BUDGET,visitorDailyLimit:VISITOR_LIMIT},200,allowed);
+ if(u.pathname==='/health'&&request.method==='GET')return reply({service:'The Commissioner’s Assistant',ok:true,model:MODEL,analystVersion:10,reasoning:'context-aware football analysis, verified season-level records, conversational voice and live progress',siteDailyLimit:DAILY_LIMIT,siteDailyNeuronBudget:NEURON_BUDGET,visitorDailyLimit:VISITOR_LIMIT},200,allowed);
  if(u.pathname!=='/ask')return reply({error:'Not found.'},404,allowed);
  if(!allowed)return reply({error:'Ask the Commissioner’s Assistant from the PHFFL website.'},403);
  if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':allowed,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Access-Control-Max-Age':'86400','Vary':'Origin'}});
@@ -61,11 +61,13 @@ async function handleRequest(request,env,ctx,metric,progress=()=>{}){const u=new
  const previousAnswer=previous?memory.anchor?.answer||'':'';
  const quotaStub=env.QUOTA.getByName('daily-site-budget');let quota,actual=0,usageKnown=true,stage='quota';const deadline=Date.now()+34000;const track=(r,model)=>{const u=r?.usage,n=u?.neurons;if(typeof n==='number'&&Number.isFinite(n)&&n>=0)actual+=n;else if(Number.isFinite(u?.prompt_tokens)&&Number.isFinite(u?.completion_tokens)){const [input,output]=model===MODEL?[0.031818,0.068182]:[0.009091,0.027273];actual+=Math.ceil(u.prompt_tokens*input+u.completion_tokens*output);}else usageKnown=false;return r;};const runBounded=async(model,params,cap=15000)=>{let timer;const ms=Math.min(cap,deadline-Date.now());if(ms<=0){usageKnown=false;return null;}try{const r=await Promise.race([env.AI.run(model,params),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),ms);})]);if(!r){usageKnown=false;return null;}return track(r,model);}catch{usageKnown=false;return null;}finally{clearTimeout(timer);}};try{progress('understanding');quota=await quotaStub.reserve(ip);if(!quota.ok)return reply({error:quota.reason==='visitor'?'You’ve used your 20 questions for today.':['daily','budget'].includes(quota.reason)?'The Commissioner’s Assistant has used today’s free league allowance.':'Please try again.',resetAt:resetAt()},quota.reason==='retry'?503:429,allowed);
   stage='classification';const verdict=modelText(await runBounded(CLASSIFIER,{messages:[{role:'system',content:CLASSIFY},{role:'user',content:JSON.stringify({question:q,previousQuestion:previous||undefined})}],max_completion_tokens:32,temperature:0,chat_template_kwargs:{enable_thinking:false}},6000)).trim().toUpperCase().replace(/[.!]$/,'');
-  if(!['ALLOW','REJECT'].includes(verdict))return reply({error:'I couldn’t finish checking your question. Please try again in a moment.'},503,allowed);
-  if(verdict!=='ALLOW')return reply({answer:REFUSAL,refused:true,sources:[],remaining:quota.remaining},200,allowed);
+  const classifierUnavailable=!['ALLOW','REJECT'].includes(verdict);
+  if(classifierUnavailable&&!safeContextQuestion(q))return reply({error:'I couldn’t finish checking your question. Please try again in a moment.'},503,allowed);
+  if(verdict==='REJECT')return reply({answer:REFUSAL,refused:true,sources:[],remaining:quota.remaining},200,allowed);
   stage='archive';progress('archive');const archive=env.ARCHIVE.getByName('verified-public-phffl');const catalog=await archive.catalog();
   stage='planning';progress('planning');const plannerInput=JSON.stringify({question:q,catalog,anchor:memory.anchor?{question:memory.anchor.question,answer:memory.anchor.answer.slice(0,650)}:null,recentQuestions:memory.questions.slice(-15),earlierSummary:history.earlierSummary?.slice(0,600)});
   const contextual=contextPlan(q,catalog,memory.anchor);
+  if(classifierUnavailable&&!contextual)return reply({error:'I couldn’t finish checking your question. Please try again in a moment.'},503,allowed);
   const complexQuestion=q.length>150||/\b(?:compare|versus|why|explain|relative to|what if|and how|and why)\b/i.test(q);
   const planner=contextual?null:await runBounded(MODEL,{messages:[{role:'system',content:PLANNER},{role:'user',content:plannerInput}],max_tokens:complexQuestion?1400:1050,reasoning_effort:complexQuestion?'medium':'low',temperature:0.1},10000);
   stage='analysis';progress('calculating');let evidence=await archive.analyze(contextual?JSON.stringify(contextual):modelText(planner),q,previous,recentQuestions,previousAnswer);
@@ -101,7 +103,7 @@ async function handleRequest(request,env,ctx,metric,progress=()=>{}){const u=new
    const reason=evidence.results.find(r=>r.status==='unsupported'||r.status==='unavailable')?.method;
    return reply({answer:"I couldn't verify that exact comparison from the matching records. That does not mean the underlying player or owner records are missing."+(reason?" "+reason:"")+" Try a narrower comparison or a different definition of the statistic.",sources:evidence.sources,asOf:evidence.asOf,remaining:quota.remaining},200,allowed);
   }
-  const direct=directContextAnswer(q,evidence.plan,evidence.results);if(direct){progress('finishing');return reply({answer:direct,sources:evidence.sources,asOf:evidence.asOf,remaining:quota.remaining},200,allowed);}
+  const direct=directContextAnswer(q,evidence.plan,evidence.results)||(classifierUnavailable?verifiedPlayerSeasonAnswer(evidence.results):'');if(direct){progress('finishing');return reply({answer:direct,sources:evidence.sources,asOf:evidence.asOf,remaining:quota.remaining},200,allowed);}
   const fullList=r=>['roster','champions','seasonRoster','titleGameLineup','defensiveHall'].includes(r.metric);
   const results=evidence.results.map(r=>({...r,rows:r.rows.length>12&&!fullList(r)?r.rows.slice(0,12):r.rows}));
   // Keep evidence within the free-day reservation. Include only whole records, never truncated JSON.
