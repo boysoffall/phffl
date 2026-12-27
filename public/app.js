@@ -490,6 +490,19 @@ const legacyMarker=p=>p.legacy?.creditPoints?'<sup class="legacy-marker" title="
 const nflEligibility=p=>p.nfl?.eligible?(p.nfl.explicitlyRetired?"Retired":"Out of NFL for 2+ completed seasons"):p.nfl?.eligibility==="active"?"Active NFL player · not eligible":p.nfl?.eligibility==="waiting_period"?"Recent NFL career · waiting period":p.nfl?.eligibility==="unverified"?"NFL career status unverified":"";
 
 function playerVerdict(p){const m=hofMember(p),c=hofCandidate(p),o=hofOutlook(p);return m?"Hall of Fame · Class of "+m.year+(m.track==="founding"?" · Founding era":""):c?"Hall score "+fmt(c.score,1)+" / 100 · Rank "+c.rank:p.position==="D/ST"?"Team defense":o?outlookInfo[o.grade]?.label+" · Hall score "+fmt(o.score,1):nflEligibility(p)||"Not yet eligible for a Hall score";}
+// The next class follows the last permanent induction rather than a hard-coded date.
+function nextHallClass(H,championships,now=new Date()){
+ const last=H?.classes?.at(-1);
+ if(!Number.isInteger(last?.through))return '';
+ const season=last.through+1,year=season+1;
+ const seats=Number.isInteger(H.rules?.playersPerSeason)&&H.rules.playersPerSeason>0?H.rules.playersPerSeason:2;
+ const champ=(championships||[]).some(c=>Number(c.season)===season);
+ const januaryPassed=now.getFullYear()>year||(now.getFullYear()===year&&now.getMonth()>0);
+ const when=champ?'Awaiting record verification':januaryPassed?'Awaiting season completion':'Expected early January '+year;
+ const detail=champ?'The '+season+' championship is final. New inductees will be announced once the player archive is verified.':
+  seats+' new Hall seats open after the '+season+' championship, pending record verification.';
+ return '<section class="hof-next-class" aria-label="Next Hall of Fame induction"><div class="hof-next-label"><span class="eyebrow">Next induction</span><strong>Class of '+year+'</strong></div><div class="hof-next-detail"><strong>'+when+'</strong><p>'+detail+'</p></div></section>';
+}
 function playersPage(){
  if(!P)return heading("The PHFFL player archive","Player Hall of Fame","The historical player archive is loading.")+'<div class="note">Refresh if the player data does not appear.</div>';
  const H=P.hallOfFame,cov=P.coverage,esp=cov.filter(c=>c.source==="ESPN"),sl=cov.filter(c=>c.source==="Sleeper"),covTotal=c=>c.reduce((a,x)=>a+x.recovered,0),covExpected=c=>c.reduce((a,x)=>a+x.expected,0),seasons=[...new Set([...cov.map(c=>c.year),...P.players.flatMap(p=>p.titles.map(t=>t.year))])].sort((a,b)=>b-a);
@@ -517,7 +530,7 @@ function playersPage(){
   return [...(showOutlook?[name,sc,outlookBadge(grade),ring]:[name,ring,sc]),s.starts?fmt(s.points):"—",p.legacy?.creditPoints&&state.playerEra==="all"?fmt(p.legacy.creditPoints):"—",s.starts?s.starts:"—",s.starts?s.w+"–"+s.l+(s.t?"–"+s.t:""):"—",s.starts?fmt(s.points/s.starts):"—",p.titleStarts.filter(playerYearMatches).length];
  })).replace('class="tablewrap"','class="tablewrap player-table" tabindex="0" role="region" aria-label="Scrollable player statistics table"'):'<div class="empty">No players match these filters. <button type="button" class="btn outline" id="resetPlayers">Reset filters</button></div>';
  return heading("LEGENDS OF THE PHFFL","Player Hall of Fame","The men who carried our teams, broke our hearts and made us look like geniuses on draft day.")+
- '<section class="hof-hero"><div><div class="eyebrow">THE GOLD JACKET CLUB'+(induction?' · EST. '+H.classes[0].year:"")+'</div><h2>'+memberCount+' legends. One Hall.</h2><p>'+ (H?(H.completedSeasons||H.through-2004)+' completed seasons · '+(H.target||memberCount)+' Hall seats · retired players only.':'The induction formula is awaiting a complete verified archive.')+'</p></div><div class="hof-emblem" aria-hidden="true"><span>PHFFL</span><strong>HOF</strong><small>THE GOLD JACKET CLUB</small></div></section>'+
+ '<section class="hof-hero"><div><div class="eyebrow">THE GOLD JACKET CLUB'+(induction?' · EST. '+H.classes[0].year:"")+'</div><h2>'+memberCount+' legends. One Hall.</h2><p>'+ (H?(H.completedSeasons||H.through-2004)+' completed seasons · '+(H.target||memberCount)+' Hall seats · retired players only.':'The induction formula is awaiting a complete verified archive.')+'</p></div><div class="hof-emblem" aria-hidden="true"><span>PHFFL</span><strong>HOF</strong><small>THE GOLD JACKET CLUB</small></div></section>'+nextHallClass(H,D.championships)+
  '<div class="player-toolbar">'+tabs+'<div class="player-search">'+search("playerQuery","Find any player",state.playerQuery,"Adrian Peterson, Peyton Manning…")+'</div></div>'+
  '<div class="controls player-filters">'+select("playerEra","Era / season",[["all","All recovered seasons"],["Pre-ESPN","Pre-ESPN title records"],["ESPN","ESPN years"],["Sleeper","Sleeper years"],...seasons.map(y=>[y,y])],state.playerEra)+select("playerPosition","Position",[["all","All positions"],...["QB","RB","WR","TE","K","D/ST"].map(p=>[p,p])],state.playerPosition)+select("playerSort","Sort by",opts,state.playerSort)+(showOutlook?select("playerOutlook","Hall outlook",[["all","All outlooks"],...Object.entries(outlookInfo).filter(([g])=>state.playerView!=="active"||["first-ballot","lock","potential","unlikely","too-early"].includes(g)).map(([g,x])=>[g,x.label])],state.playerOutlook):"")+'</div>'+
  '<div class="player-results"><h2>'+(state.playerView==="hof"?"The Hall of Fame roll":state.playerView==="active"?"Future Hall of Famers?":"Career leaderboard")+'</h2><p class="mini muted">'+filtered.length.toLocaleString()+' results · Showing '+ Math.min(filtered.length,state.playerLimit)+' · Tap a name for career details</p></div>'+
