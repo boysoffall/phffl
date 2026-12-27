@@ -132,6 +132,35 @@ if(playerData.hallOfFame?.outlooks){
 }
 console.log("Career outlook grades, active-player rendering, score components, and ballot isolation passed.");
 
+
+// Next-class view uses verified qualification, includes players finishing the
+// waiting period, and never reconsiders a permanent or suspended member.
+const nextBallotPlayer=(id,eligibility,lastSeason,eligible=false,position="QB")=>({id,name:id,position,seasons:{2020:{year:2020,starts:45,points:1000}},titles:[],titleStarts:[],nfl:{eligibility,lastSeason,eligible}});
+const ballotFixtures=[
+ nextBallotPlayer("now","retired",2025,true),
+ nextBallotPlayer("waiting","waiting_period",2024),
+ nextBallotPlayer("too-recent","waiting_period",2025),
+ nextBallotPlayer("active","active",2024),
+ nextBallotPlayer("unknown","unverified",2020),
+ nextBallotPlayer("below-minimum","retired",2020,true),
+ nextBallotPlayer("member","retired",2020,true),
+ nextBallotPlayer("suspended","retired",2020,true),
+ nextBallotPlayer("defense","retired",2020,true,"D/ST")
+];
+ctx.ballotFixtures=ballotFixtures;
+ctx.ballotFixtureHall={classes:[{through:2025}],registryMembers:[{id:"member"},{id:"suspended"}],outlookThrough:2026,outlooks:ballotFixtures.map(p=>({id:p.id,score:70,provisional:p.id==="below-minimum"}))};
+assert.equal(vm.runInContext("nextHallBallot(ballotFixtureHall,ballotFixtures).year",ctx),2027);
+assert.equal(vm.runInContext("JSON.stringify([...nextHallBallot(ballotFixtureHall,ballotFixtures).entries.keys()])",ctx),'["now","waiting"]');
+assert.equal(vm.runInContext("nextHallBallot(ballotFixtureHall,ballotFixtures).entries.get('waiting').pending",ctx),true);
+assert.equal(vm.runInContext("nextHallBallot(ballotFixtureHall,ballotFixtures).entries.get('now').pending",ctx),false);
+vm.runInContext('state.playerView="eligible";state.playerSort="score"',ctx);
+const eligiblePage=vm.runInContext("playersPage()",ctx);
+assert.ok(eligiblePage.includes("Eligible players")&&eligiblePage.includes('data-player-view="eligible" class="selected" aria-pressed="true"'));
+const nextBallotIds=JSON.parse(vm.runInContext("JSON.stringify([...nextHallBallot(P.hallOfFame,P.players).entries.keys()])",ctx));
+assert.ok(nextBallotIds.every(id=>!playerData.hallOfFame.registryMembers.some(m=>m.id===id)));
+vm.runInContext('state.playerView="hof"',ctx);
+console.log("Next-class eligible-player filtering and waiting-period projection passed.");
+
 // Race to Three: chapter windows must reset despite earlier/later lifetime trophies.
 const chapters=JSON.parse(vm.runInContext("JSON.stringify(raceChapters(2026))",ctx));
 assert.deepEqual(chapters.slice(0,2).map(c=>[c.chapter,c.start,c.ended,c.winner]),[[1,2005,2016,"Taylor Malcom"],[2,2017,2025,"Ben Nielsen"]]);

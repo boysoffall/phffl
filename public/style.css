@@ -155,3 +155,6 @@
 .hof-next-detail strong{display:block;color:#142c4b;font-size:.95rem}
 .hof-next-detail p{color:var(--muted);font-size:.82rem;line-height:1.45;margin:3px 0 0}
 @media(max-width:600px){.hof-next-class{gap:9px;align-items:flex-start;flex-direction:column;padding:12px 14px;margin:-8px 0 17px}.hof-next-label{padding:0;border:0;min-width:0}.hof-next-detail strong{font-size:.9rem}.hof-next-label strong{font-size:1.2rem}}
+
+/* Four player views stay comfortably tappable on narrow screens. */
+@media(max-width:560px){.player-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.player-tabs button{min-height:44px;font-size:.85rem;padding:10px 8px}.player-tabs button span{display:inline;margin-left:4px}}
