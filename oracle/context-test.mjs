@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync,unlinkSync} from 'node:fs';
+import {contextPlan,directContextAnswer,teamSeasonRefs} from './football-context.mjs';
+import {describe,parsePlan,groundPeriod,executePlan} from './analyst.mjs';
+import {draftProblems,verifiedAnswer} from './answer-guard.mjs';
+const load=n=>JSON.parse(readFileSync(new URL('../public/'+n+'.json',import.meta.url)));
+const D=load('data'),P=load('players'),H=load('draft-history'),catalog=describe(D,P,H);
+const ask=(question,anchor=null)=>{const route=contextPlan(question,catalog,anchor);assert(route,'context route: '+question);const parsed=parsePlan(JSON.stringify(route),D);assert(parsed,'valid route');const plan=groundPeriod(parsed,question,D);return {plan,results:executePlan(plan,D,P,H)};};
+const previous={question:'Single best team in PHFFL history? Ie one team, one season',answer:'Taylor Conlon – 2020 – 2,143.05 points. Ben Nielsen – 2018 – 11–1 record.'};
+assert.deepEqual(teamSeasonRefs(previous.answer,catalog),[{owner:'Taylor Conlon',year:2020},{owner:'Ben Nielsen',year:2018}]);
+const q1='Did both teams win a ship?';
+const first=ask(q1,previous);
+assert.equal(first.results.length,2);
+assert.deepEqual(first.results.map(r=>r.rows[0].championshipResult),['champion','runner-up']);
+assert.match(directContextAnswer(q1,first.plan,first.results),/Nope.*only one/);
+assert.match(directContextAnswer(q1,first.plan,first.results),/2018.*Lost the championship to Taylor Conlon/);
+// The prior answer is not a source of facts.
+const forged={...previous,answer:previous.answer+' Both were champions.'};
+assert.equal(directContextAnswer(q1,...Object.values(ask(q1,forged))),directContextAnswer(q1,first.plan,first.results));
+const q2='I’m talking about the “best teams” Ie the 2020 boys of fall';
+const second=ask(q2,{question:q1,answer:'Both won? No.'});
+assert.equal(second.plan.queries[0].from,undefined);assert.equal(second.plan.queries[0].to,undefined);
+assert.equal(second.results[0].rows[0].owner,'Taylor Conlon');assert.equal(second.results[0].rows[0].year,2020);
+assert.ok(new Set(second.results[0].rows.map(r=>r.year)).size>1);
+assert.equal(second.results[0].rows[0].points,2143.05);
+const q3='Who was on his team';
+const third=ask(q3,{question:q2,answer:'Taylor Conlon’s 2020 squad was the top-scoring team. The other contenders include Ben Nielsen and Chad Thompson.'});
+assert.equal(third.results[0].eligibleCount,23);assert.equal(third.results[0].rows.length,23);
+assert.equal(third.results[0].phase,'all');
+assert.equal(third.results[1].rows[0].player,'Alvin Kamara');assert.equal(third.results[1].rows[0].points,56.2);
+assert.equal(third.results[1].titleGames[0].score,174.25);
+const q4='Is PHFFL the greatest fantasy league known to man?';
+const fourth=ask(q4);
+assert.equal(fourth.plan.intent,'general');
+assert.equal(fourth.results[0].rows[0].completedChampionships,D.championships.length);
+assert.equal(fourth.results[0].rows[0].championshipWinningOwners,new Set(D.championships.map(t=>t.champion)).size);
+assert.match(fourth.results[0].rows[0].comparison,/No data about other leagues/);
+const q5='What is the best single season in PHFFL history by a player?';
+const fifth=ask(q5);
+assert.deepEqual(fifth.results.map(r=>[r.group,r.phase,r.rows[0].player,r.rows[0].year,r.rows[0].value]),[['player_year','regular','Patrick Mahomes',2022,428],['player_year','all','Patrick Mahomes',2020,497.8]]);
+assert.ok(verifiedAnswer(fifth.results).includes('2022 Patrick Mahomes'));
+assert.ok(verifiedAnswer(fifth.results).includes('2020 Patrick Mahomes'));
+assert.equal(ask('Who has the highest scoring single season by a QB?').results[0].rows[0].position,'QB');
+assert.equal(ask('Top single season by a player in 2024').results[0].rows[0].year,2024);
+const hof=ask('What players are up next for the hall you think? Who do you think is most likely to get in the off-season?');
+assert.equal(hof.results[0].metric,'hofBallot');assert.equal(hof.results[0].rows[0].player,'Ezekiel Elliott');
+assert.ok(hof.results[0].rows.every(r=>!P.hallOfFame.registryMembers.some(m=>P.players.find(p=>p.id===m.id)?.name===r.player)));
+const defense=ask('List the Defensive Legends');assert.equal(defense.results[0].rows.length,P.hallOfFame.defensiveLegends.members.length);
+assert.equal(contextPlan('Who has the most career points?',catalog),null);
+assert.equal(contextPlan('Who was on his team?',catalog,{question:'Who are the best teams?',answer:'Several unspecified teams.'}),null);
+console.log('Five logged questions now have correct typed query plans and verified evidence; Hall ballot, defense wing, variants and forged-history protection pass.');
+// Real Worker handler with a mocked model, so we can prove known intents need fewer
+// inference calls and do not depend on the planner selecting the right metric.
+const path=new URL('./.context-worker-mock.mjs',import.meta.url);
+writeFileSync(path,readFileSync(new URL('./worker.mjs',import.meta.url),'utf8').replace("import { DurableObject } from 'cloudflare:workers';","class DurableObject {}"));
+try{
+ const {default:worker}=await import(path);
+ const calls=[],answers=[];
+ const quota={reserve:async()=>({ok:true,id:'test',day:'2026-12-26',remaining:19}),settle:async()=>{}};
+ const archive={catalog:async()=>catalog,analyze:async(raw,q)=>{const plan=groundPeriod(parsePlan(raw,D),q,D);return {plan,results:executePlan(plan,D,P,H),reference:'',sources:[],asOf:D.asOf}}};
+ const env={QUOTA:{getByName:()=>quota},ARCHIVE:{getByName:()=>archive},AI:{run:async(model,args)=>{calls.push(args);const content=answers.shift();assert(content!==undefined,'unexpected inference');return {choices:[{message:{content}}],usage:{neurons:20}};}}};
+ const request=async(question,history=[])=>{const r=await worker.fetch(new Request('https://example.test/ask',{method:'POST',headers:{Origin:'https://phffl.com','Content-Type':'application/json','CF-Connecting-IP':'192.0.2.1'},body:JSON.stringify({question,history})}),env,{waitUntil(){}});assert.equal(r.status,200);return r.json()};
+ answers.push('ALLOW');const both=await request(q1,[previous]);assert.match(both.answer,/Nope/);assert.equal(calls.length,1);
+ answers.push('ALLOW','Mahomes owns both records: 428 regular-season points in 2022 and 497.8 including the playoffs in 2020.');
+ const single=await request(q5);assert.match(single.answer,/Mahomes/);assert.equal(calls.length,3);
+ answers.push('ALLOW','The PHFFL has 21 completed championships, nine Hall-worthy reasons to brag, and its own trade tribunal. Of course we are biased!');
+ // Avoid relying on invented numbers in this mocked answer; "nine" is also verified.
+ const banter=await request(q4);assert.match(banter.answer,/PHFFL/);assert.equal(calls.length,5);
+ assert.equal(answers.length,0);
+ console.log('Worker fast paths: championship follow-up needs one classifier call; record and banter need classification + writing only.');
+}finally{unlinkSync(path);}

@@ -2,7 +2,7 @@
 // are executed. Player identity is joined on exact canonical IDs, never fuzzy name matches.
 export const RELATION_METRICS={
  distinctPlayers:'distinct linked players',distinctOwners:'distinct linked owners',
- linkedPoints:'regular-season starter points from linked players',linkedStarts:'regular-season starts from linked players',
+ linkedPoints:'documented starter points from linked players',linkedStarts:'documented starts from linked players',
  linkedPPG:'points per linked player start',linkedWinPct:'win percentage across linked player starts',
  linkedTitles:'documented championship player-owner appearances',linkedPicks:'documented draft selections'
 };
@@ -13,7 +13,7 @@ const pos=x=>['DEF','DST','D/ST'].includes(x)?'D/ST':x;
 const round=x=>Math.round(x*100)/100;
 const sum=(rows,k)=>rows.reduce((a,x)=>a+n(x[k]),0);
 const group=(xs,fn)=>{const map=new Map();for(const x of xs){const k=fn(x);if(!map.has(k))map.set(k,[]);map.get(k).push(x);}return map;};
-const CREDITS={started:'at least one recorded regular-season lineup start',primaryPoints:'owner with the highest recorded regular-season starter points for that player in the requested period (ties share credit; chosen league-wide before owner filters)',primaryStarts:'owner with the most recorded regular-season starts for that player in the requested period (ties share credit; chosen league-wide before owner filters)',drafted:'verified historical selection by exact matched player ID',champion:'documented championship player-owner appearance'};
+const CREDITS={started:'at least one recorded lineup start',primaryPoints:'owner with the highest recorded documented starter points for that player in the requested period (ties share credit; chosen league-wide before owner filters)',primaryStarts:'owner with the most recorded documented starts for that player in the requested period (ties share credit; chosen league-wide before owner filters)',drafted:'verified historical selection by exact matched player ID',champion:'documented championship player-owner appearance'};
 const COHORTS={all:'all players',hof:'inducted PHFFL Player Hall of Fame members as of the archive snapshot',nonHof:'players not listed in the current PHFFL Hall of Fame registry',championship:'players with a documented PHFFL championship appearance'};
 const titleRows=p=>Array.isArray(p.titles)?p.titles.filter(x=>x?.owner&&num(x.year)!==null):[];
 const nameMatches=(p,search)=>!search||[p.name,...p.aliases||[]].some(n=>norm(n).includes(norm(search)));
@@ -28,7 +28,7 @@ export function relationCatalog(P,H){
    titleLinks:players.reduce((n,p)=>n+titleRows(p).length,0),
    starterCoverageYears:(P?.coverage||[]).map(x=>x.year).filter(Number.isFinite),
    joins:['hallOfFame.members.id = players.id','players.seasons[year].owners[name] = owners.owner_name','draft pick.playerId = players.id','players.titles[].owner = owners.owner_name'],
-   limits:'Regular-season lineup starts are not complete roster/bench histories; legacy coverage is partial. PHFFL Hall of Fame membership is not NFL Hall of Fame, and a candidate is not an inductee. Draft identity coverage is partial. Title records are documented fantasy title appearances.'};
+   limits:'Documented lineup starts are not complete roster/bench histories; legacy coverage is partial. PHFFL Hall of Fame membership is not NFL Hall of Fame, and a candidate is not an inductee. Draft identity coverage is partial. Title records are documented fantasy title appearances.'};
 }
 export function relationQuery(q,D,P,H,c){
  const credit=q.credit??(q.metric==='linkedTitles'?'champion':q.metric==='linkedPicks'?'drafted':'started'),cohort=q.playerCohort??(q.inductedFrom||q.inductedTo?'hof':'all');
@@ -119,7 +119,7 @@ export function relationQuery(q,D,P,H,c){
  }
  out.sort((a,b)=>c.dir*(a.value-b.value)||String(a.owner||a.player||a.year||a.position).localeCompare(String(b.owner||b.player||b.year||b.position)));
  const matchedPlayers=new Set(rows.map(r=>r.id)).size,associationCount=new Set(filtered.map(r=>r.id+'|'+r.owner)).size;
- const method='Counts '+COHORTS[cohort]+' using '+CREDITS[credit]+'. '+(credit==='drafted'?'Only matched draft identities count; unmatched selections are unknown, not zero. ':credit==='champion'?'Documented title appearances only, not a complete roster history. ':'Documented regular-season owner-start records begin in 2010; some earlier ESPN weekly lineups are incomplete. These records do not establish every start or all teams a player was ever rostered on. ')+(cohort==='hof'?'Induction status is the PHFFL registry, not the NFL Hall of Fame. ':'')+(credit==='started'&&grouping==='owner'?' Primary counts credit the owner with the largest recorded points or starts total for each player league-wide within the requested period (ties share credit); this does not imply an absolute majority.':'');
+ const method='Counts '+COHORTS[cohort]+' using '+CREDITS[credit]+'. '+(credit==='drafted'?'Only matched draft identities count; unmatched selections are unknown, not zero. ':credit==='champion'?'Documented title appearances only, not a complete roster history. ':'Documented owner-start records combine regular season and postseason (including consolation), begin in 2010; some earlier ESPN weekly lineups are incomplete. These records do not establish every start or all teams a player was ever rostered on. ')+(cohort==='hof'?'Induction status is the PHFFL registry, not the NFL Hall of Fame. ':'')+(credit==='started'&&grouping==='owner'?' Primary counts credit the owner with the largest recorded points or starts total for each player league-wide within the requested period (ties share credit); this does not imply an absolute majority.':'');
  const provenance={population:coverage.players,selectedPlayers:selected.length,playersWithMatchingRelationship:matchedPlayers,matchingOwnerPlayerPairs:associationCount,...(credit==='drafted'?{matchedDrafts,unmatchedDrafts}:{}),...(cohort==='hof'?{registryMembers:coverage.hofMembers}:{}),starterCoverageYears:coverage.starterCoverageYears};
- return {...base,status:out.length?'matched':selected.length?'no_matching_relationship':'no_matching_players',eligibleCount:out.length,returnedCount:Math.min(out.length,c.limit),truncated:out.length>c.limit,rows:out.slice(0,c.limit),method,provenance};
+ return {...base,...(['started','primaryPoints','primaryStarts'].includes(credit)?{phase:'all'}:{}),status:out.length?'matched':selected.length?'no_matching_relationship':'no_matching_players',eligibleCount:out.length,returnedCount:Math.min(out.length,c.limit),truncated:out.length>c.limit,rows:out.slice(0,c.limit),method,provenance};
 }

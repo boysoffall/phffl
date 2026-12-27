@@ -7,7 +7,7 @@ const numbers=s=>[...String(s??'').matchAll(/(?<![\p{L}\d])(?:\d{1,3}(?:,\d{3})+
 function collect(v,into){if(typeof v==='number'&&Number.isFinite(v)){into.add(v);into.add(Math.round(v));into.add(Math.round(v*10)/10);into.add(Math.round(v*100)/100);}else if(typeof v==='string'){for(const n of numbers(v))into.add(n);}else if(Array.isArray(v)){for(const x of v)collect(x,into);}else if(v&&typeof v==='object'){for(const x of Object.values(v))collect(x,into);}}
 const includes=(text,term)=>term&&(' '+text+' ').includes(' '+norm(term)+' ');
 function termsFor(row,catalog){
- const who=row?.owner||row?.player||row?.position||row?.champion||row?.year;
+ const who=row?.player||row?.owner||row?.position||row?.champion||row?.year;
  if(who===undefined)return [];
  const identity=catalog?.owners?.find(o=>o.name===who);
  return [...new Set([who,String(who).split(' ').at(-1),identity?.alias,identity?.team].filter(Boolean))];
@@ -21,7 +21,11 @@ export function draftProblems(answer,plan,results,reference,catalog){
  const errors=[],text=norm(answer);
  if(checked.length===1&&plan.intent==='rank'&&Number.isFinite(checked[0].rows[0]?.value)){
   const r=checked[0],lead=r.rows[0],ties=r.rows.filter(x=>x.value===lead.value);
-  if(!ties.some(row=>termsFor(row,catalog).some(t=>includes(text,t))))errors.push('verified top-ranked result not named');
+  if(!ties.some(row=>termsFor(row,catalog).some(t=>includes(text,t))&&(!['owner_year','player_year'].includes(r.group)||!row.year||includes(text,row.year))))errors.push('verified top-ranked result not named');
+ }
+ if(plan.intent==='rank'&&checked.length>1&&checked.every(r=>r.group==='player_year'&&r.metric==='playerPoints')){
+  const stated=numbers(answer);
+  for(const r of checked){const lead=r.rows[0],ties=r.rows.filter(x=>x.value===lead.value);if(!ties.some(row=>termsFor(row,catalog).some(t=>includes(text,t))&&includes(text,row.year)&&stated.some(n=>[row.value,Math.round(row.value),Math.round(row.value*10)/10,Math.round(row.value*100)/100].includes(n))))errors.push('missing verified player-season leader');}
  }
  // Permit values actually present in data, rounding, ordinal list numbers, date/coverage
  // strings, and associated reference material. Never derive hypothetical wins from points.
@@ -39,13 +43,13 @@ function displayValue(r,row){
 }
 export function verifiedAnswer(results){
  const sections=results.filter(r=>r.rows?.length&&r.metric!=='reference').map(r=>{
-  const rows=r.rows.slice(0,12),label=r.definition||'Verified records',head='**'+label+'**'+(r.period?' ('+r.period.join('–')+')':'')+':';
+  const rows=r.rows.slice(0,['seasonRoster','titleGameLineup','defensiveHall'].includes(r.metric)?25:12),label=r.definition||'Verified records',head='**'+label+'**'+(r.period?' ('+r.period.join('–')+')':'')+':';
   const lines=rows.map((x,i)=>{
-   const who=x.owner&&x.player?x.player+' — '+x.owner:x.owner||x.player||x.position||x.champion||x.year||'Record';
+   const name=x.owner&&x.player?x.player+' — '+x.owner:x.owner||x.player||x.position||x.champion||x.year||'Record';const who=x.year&&['player_year','owner_year'].includes(r.group)?x.year+' '+name:name;
    const val=displayValue(r,x);let extra='';
    if(Array.isArray(x.owners)&&x.owners.length&&r.group==='player')extra=' — '+x.owners.join(', ');
    else if(Number.isFinite(x.primaryByPoints)&&r.metric==='distinctPlayers')extra=' ('+x.primaryByPoints+' with primary starter-points credit)';
-   else if(Number.isFinite(x.wins)&&Number.isFinite(x.losses))extra=' ('+x.wins+'–'+x.losses+(x.ties?'–'+x.ties:'')+')';
+   else if(Number.isFinite(x.wins)&&Number.isFinite(x.losses))extra=' ('+x.wins+'–'+x.losses+(x.ties?'–'+x.ties:'')+')'+(x.championshipResult?' · '+x.championshipResult:'');
    else if(x.team)extra=' — '+x.team;
    return (i+1)+'. '+who+(val?' — '+val:'')+extra;
   });
