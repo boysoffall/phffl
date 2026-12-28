@@ -132,3 +132,7 @@ Run `node oracle/test.mjs` to check the evidence layer against the current archi
 
 ### Oracle v14: prepaid premium reasoning
 GPT-6.2 Sol via the OpenAI Responses API, store:false, with Cloudflare Workers AI fallback. The encrypted Worker secret OPENAI_API_KEY enables premium calls. The free relevance classifier and deterministic factual lookups remain in place. SQLite quota reservations use integer microdollars, $4.75 per UTC month and $9.50 cumulative until explicitly increased after credit replenishment. Per-call byte-based reservation bounds use full-price input and output including reasoning, reconciled to conservative usage charges. Unknown/timeout charges remain reserved. No auto-recharge or exposed API key. Provider errors fall back to Cloudflare. /health reports aggregate reserved/settled spend and confirmed paid calls, no credentials or visitor records.
+
+
+### Oracle v15: owner trajectory analysis
+Owner trend is a reusable archive-backed metric comparing the latest requested regular season (minimum six games) against the three immediately preceding documented seasons, using weighted win percentage and scoring context. Negative change ranks decline; positive change ranks improvement. New owners lacking a baseline are excluded. Opinion framing is explicit; no unsupported forecast or character claim. Premium response generation and the existing free fallback remain unchanged.
