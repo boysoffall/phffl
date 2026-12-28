@@ -49,6 +49,19 @@ console.log("Archive intact; outage and missing-data protection, and all page re
 import {hallOfFame,careerOutlooks,gradeOutlook,OUTLOOK_RULES} from "./hall-of-fame.mjs";
 const playerData=await load("public/players.json");
 ctx.testPlayers=playerData;vm.runInContext("P=testPlayers",ctx);
+const playerRecordResults=JSON.parse(vm.runInContext('JSON.stringify(["game","season","career"].map(mode=>playerRecordRows(P.players,mode)))',ctx));
+for(const rows of playerRecordResults){assert.ok(rows.length>100);assert.ok(rows.every((r,i)=>!i||r.points<=rows[i-1].points));assert.equal(rows[0].rank,1)}
+assert.equal(new Set(playerRecordResults[0].map(r=>r.p.id)).size,playerRecordResults[0].length);
+assert.equal(new Set(playerRecordResults[2].map(r=>r.p.id)).size,playerRecordResults[2].length);
+const expectedCareer=playerData.players.filter(p=>Object.values(p.seasons).some(s=>s.starts>0)).map(p=>Math.round(Object.values(p.seasons).reduce((sum,s)=>sum+(s.starts>0?s.points:0),0)*100)/100);
+assert.equal(playerRecordResults[2][0].points,Math.max(...expectedCareer));
+const wr=JSON.parse(vm.runInContext('JSON.stringify(playerRecordRows(P.players,"game","WR","2020"))',ctx));assert.ok(wr.length);assert.ok(wr.every(r=>r.p.position==="WR"&&r.best.year===2020));
+const dst=JSON.parse(vm.runInContext('JSON.stringify(playerRecordRows(P.players,"season","D/ST","2025"))',ctx));assert.ok(dst.length);assert.ok(dst.every(r=>r.p.position==="D/ST"&&r.year===2025));
+assert.ok(vm.runInContext('playerRecordsPage()',ctx).includes('Highest single-game points'));
+assert.ok(vm.runInContext('playerRecordsPage()',ctx).includes('No pre-2010 Hall-only estimates'));
+assert.ok(vm.runInContext('recordBook()',ctx).includes('#records/players'));
+vm.runInContext('location.hash="#records/players"',ctx);assert.ok(vm.runInContext('recordBook()',ctx).includes('Player records'));vm.runInContext('location.hash="#home"',ctx);
+
 assert.ok(vm.runInContext("playersPage()",ctx).includes("Championships won"));
 assert.ok(vm.runInContext("playersPage()",ctx).includes("The Gold Jacket Club")||vm.runInContext("playersPage()",ctx).includes("THE GOLD JACKET CLUB"));
 assert.ok(vm.runInContext("playerProfile(P.players[0].id)",ctx).includes("Championships won"));

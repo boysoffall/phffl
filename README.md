@@ -136,3 +136,7 @@ GPT-6.2 Sol via the OpenAI Responses API, store:false, with Cloudflare Workers A
 
 ### Oracle v15: owner trajectory analysis
 Owner trend is a reusable archive-backed metric comparing the latest requested regular season (minimum six games) against the three immediately preceding documented seasons, using weighted win percentage and scoring context. Negative change ranks decline; positive change ranks improvement. New owners lacking a baseline are excluded. Opinion framing is explicit; no unsupported forecast or character claim. Premium response generation and the existing free fallback remain unchanged.
+
+### Player scoring record book
+
+The Record book now links to `#records/players`: highest single-game score (one personal best per player for the selected period), highest single-season total (each player-season), and total career starter points. Filter by archived position or by season (game/season modes). All results use the verified `public/players.json` archive, including regular season and postseason/consolation; no Hall-only legacy estimates or bench scoring. Partial archive and current-season limitations are disclosed; rankings use hundredths of a point with shared ranks for ties. The daily archive refresh updates the leaderboards automatically.
