@@ -101,7 +101,7 @@ connection or raw private document is published.
 
 ### Draft & roster archive
 
-The 2010 ESPN roster-entry board contains all 276 entries (23 platform rounds, 12 owners). Since the league began in 2005 and ESPN rounds can reflect roster entry, not the original draft, the board has a separate owner-filterable archive view and no startup/rookie grades or inferred original draft order. Only normalized player names, positions, owner identities and recorded ESPN row numbers are retained.
+The 2010 ESPN roster-entry board contains all 276 entries (23 platform rounds, 12 owners). Since the league began in 2005 and ESPN rounds can reflect roster entry, not the original draft, the board is not displayed on the website or included in draft analytics. The normalized records are retained for research only in `archive-data/espn-2010-roster-migration.json` (not published to Pages; the GitHub repository itself is public). No startup/rookie grades or original draft order are inferred.
 
 The public draft archive adds the documented 2017 ESPN startup (228 picks),
 2026 Sleeper startup (252 picks), 2013 mini-draft (89 of
