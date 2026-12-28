@@ -14,7 +14,7 @@ try{
  const archive={catalog:async()=>describe(D,P,H),analyze:async(raw,q,previous,recent,answer)=>{const parsed=parsePlan(raw,D);if(!parsed)return {invalid:true};const plan=groundPeriod(parsed,q,D);const results=executePlan(plan,D,P,H);const ref=plan.queries.some(q=>q.metric==='reference')?buildEvidence(q,D,P,H,previous,recent,answer):null;return {plan,results,reference:ref?.text||'',sources:[{href:'#sources',label:'coverage'}],asOf:D.asOf};}};
  const answers=[];
  const env={QUOTA:{getByName:()=>quota},ARCHIVE:{getByName:()=>archive},AI:{run:async(model,args)=>{calls.push({model,args});const content=answers.shift();assert(content!==undefined,'unexpected model call');return {choices:[{message:{content}}],usage:{neurons:20}};}}};
- const ask=async(question,history=[],stream=false)=>worker.fetch(new Request('https://example.test/ask',{method:'POST',headers:{Origin:'https://phffl.com','Content-Type':'application/json','CF-Connecting-IP':'192.0.2.1',...(stream?{Accept:'application/x-ndjson'}:{})},body:JSON.stringify({question,history})}),env,{waitUntil(){}});
+ const ask=async(question,history=[],stream=false)=>worker.fetch(new Request('https://example.test/ask',{method:'POST',headers:{Origin:'https://phffl.com','Content-Type':'application/json','CF-Connecting-IP':'192.0.2.1',...(stream?{Accept:'application/x-ndjson'}:{})},body:JSON.stringify({question,history,premiumNotice:!!env.OPENAI_API_KEY})}),env,{waitUntil(){}});
  const correctHof={intent:'rank',queries:[{metric:'distinctPlayers',scope:'all',group:'owner',credit:'started',playerCohort:'hof',limit:5}]};
  const hofQuestion='What owner has produced the most HOF players';
  const hofDraft='Taylor Malcom started 21 PHFFL Hall of Famers. The Godfather has enough inductees to open his own wing.';

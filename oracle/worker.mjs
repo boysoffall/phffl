@@ -56,7 +56,7 @@ async function handleRequest(request,env,ctx,metric,progress=()=>{}){const u=new
  let data;try{data=await readLimited(request,MAX_BODY);}catch{return reply({error:'Invalid or oversized question.'},400,allowed);}
  const q=typeof data?.question==='string'?data.question.trim():'';
  const history=parseHistory(data,obviousOffTopic);
- if(!q||q.length>MAX_QUESTION||!history||Object.keys(data).some(k=>!['question','previousQuestion','recentQuestions','history','earlierSummary','review'].includes(k)))return reply({error:'Please submit one question (up to 500 characters) with valid conversation context.'},400,allowed);
+ if(!q||q.length>MAX_QUESTION||!history||Object.keys(data).some(k=>!['question','previousQuestion','recentQuestions','history','earlierSummary','review','premiumNotice'].includes(k)))return reply({error:'Please submit one question (up to 500 characters) with valid conversation context.'},400,allowed);
  metric.question=q;metric.review=data?.review===true&&request.headers.get('DNT')!=='1'&&request.headers.get('Sec-GPC')!=='1';metric.neurons=0;
  if(obviousOffTopic(q))return reply({answer:REFUSAL,refused:true,sources:[]},200,allowed);
  const ip=request.headers.get('CF-Connecting-IP');if(!ip)return reply({error:'Your connection could not be verified.'},403,allowed);
@@ -64,7 +64,7 @@ async function handleRequest(request,env,ctx,metric,progress=()=>{}){const u=new
  const previous=followUpContext(q,memory.anchor?.question);
  const recentQuestions=previous?memory.questions:[];
  const previousAnswer=previous?memory.anchor?.answer||'':'';
- const quotaStub=env.QUOTA.getByName('daily-site-budget');let quota,actual=0,usageKnown=true,stage='quota';const deadline=Date.now()+(env.OPENAI_API_KEY?53000:34000);let premiumAllowed=!!env.OPENAI_API_KEY;const track=(r,model)=>{const u=r?.usage,n=u?.neurons;if(typeof n==='number'&&Number.isFinite(n)&&n>=0)actual+=n;else if(Number.isFinite(u?.prompt_tokens)&&Number.isFinite(u?.completion_tokens)){const [input,output]=model===MODEL?[0.031818,0.068182]:[0.009091,0.027273];actual+=Math.ceil(u.prompt_tokens*input+u.completion_tokens*output);}else usageKnown=false;return r;};const runBounded=async(model,params,cap=15000)=>{let timer;
+ const quotaStub=env.QUOTA.getByName('daily-site-budget');let quota,actual=0,usageKnown=true,stage='quota';const deadline=Date.now()+(env.OPENAI_API_KEY?53000:34000);let premiumAllowed=!!env.OPENAI_API_KEY&&data.premiumNotice===true;const track=(r,model)=>{const u=r?.usage,n=u?.neurons;if(typeof n==='number'&&Number.isFinite(n)&&n>=0)actual+=n;else if(Number.isFinite(u?.prompt_tokens)&&Number.isFinite(u?.completion_tokens)){const [input,output]=model===MODEL?[0.031818,0.068182]:[0.009091,0.027273];actual+=Math.ceil(u.prompt_tokens*input+u.completion_tokens*output);}else usageKnown=false;return r;};const runBounded=async(model,params,cap=15000)=>{let timer;
  if(premiumAllowed&&(model===MODEL||params.messages?.[0]?.content===CREATIVE_OWNER_SYSTEM)){
   const premiumMs=Math.min(Math.max(cap,18000),deadline-Date.now()-2500);
   const pr=await premiumCall({key:env.OPENAI_API_KEY,quota:quotaStub,params,timeout:premiumMs});
