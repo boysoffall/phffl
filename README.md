@@ -144,3 +144,5 @@ The Record book now links to `#records/players`: highest single-game score (one 
 ### Owner scoring and record leaderboards
 
 The League Records tab includes career and single-season regular-season leaderboards, with current/former/all owner and season filters. Rankings cover wins, losses, games, win percentage, points scored, PPG, scoring margin and fewest points allowed per game. Rates are computed from official standings as weighted ratios (ties = half a win), with 30 career games / 8 season games minimum. In-progress seasons are labeled and only verified games enter totals. Historical ownership and prior weekly records remain unchanged. The feature updates with the daily data refresh.
+
+The Single season rank selector also groups Hall of Shame records: most losses, fewest wins, worst win percentage, fewest points, lowest PPG, worst scoring margin, most points allowed and most points allowed/game. Negative season rankings exclude unfinished regular seasons; rate rankings retain the minimum game threshold. Career totals retain their prior semantics.

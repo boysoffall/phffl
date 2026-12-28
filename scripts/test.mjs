@@ -33,6 +33,14 @@ for(const r of ownerCareer){const o=data.owners.find(o=>o.owner_name===r.owner);
 const ownerSeason=JSON.parse(vm.runInContext('JSON.stringify(ownerRecordRows(D,"season","pf"))',ctx));assert.ok(ownerSeason.every((r,i)=>!i||r.pf<=ownerSeason[i-1].pf));assert.equal(ownerSeason[0].pf,Math.max(...data.seasons.map(s=>+s.regular_season_points_for)));
 const ownerPPG=JSON.parse(vm.runInContext('JSON.stringify(ownerRecordRows(D,"season","ppg","current","2026"))',ctx));assert.ok(ownerPPG.every(r=>r.year===2026&&r.membership==="Current"&&r.games>=8&&Math.abs(r.ppg-r.pf/r.games)<.011));
 const ownerRate=JSON.parse(vm.runInContext('JSON.stringify(ownerRecordRows(D,"career","winPct","former"))',ctx));assert.ok(ownerRate.every(r=>r.membership==="Former"&&r.games>=30&&Math.abs(r.winPct-100*(r.wins+r.ties/2)/r.games)<.011));
+const shame=JSON.parse(vm.runInContext('JSON.stringify(Object.keys(ownerShameMetrics).map(m=>({m,rows:ownerRecordRows(D,"season",m)})))',ctx));
+for(const {m,rows} of shame){assert.ok(rows.length);assert.ok(rows.every(r=>!r.ongoing));const asc=!["mostPA","mostPAPG"].includes(m);assert.ok(rows.every((r,i)=>!i||(asc?r.value>=rows[i-1].value:r.value<=rows[i-1].value)));}
+const unfinished={...data.seasons[0],season:"2099",season_status:"In progress",wins:"0",losses:"1",ties:"0",regular_season_points_for:"0",regular_season_points_against:"500"};
+ctx.shameFixture={...data,seasons:[...data.seasons,unfinished]};
+assert.equal(vm.runInContext('ownerRecordRows(shameFixture,"season","fewPoints","all","2099").length',ctx),0);
+assert.equal(vm.runInContext('ownerRecordRows(shameFixture,"season","losses","all","2099").length',ctx),0);
+assert.ok(vm.runInContext('ownerRecordRankSelect("season","fewPoints")',ctx).includes("Hall of Shame"));
+assert.ok(!vm.runInContext('ownerRecordRankSelect("career","wins")',ctx).includes("Fewest points scored"));
 const ownerAllowed=JSON.parse(vm.runInContext('JSON.stringify(ownerRecordRows(D,"career","papg"))',ctx));assert.ok(ownerAllowed.every((r,i)=>!i||r.papg>=ownerAllowed[i-1].papg));
 assert.ok(vm.runInContext("recordBook()",ctx).includes("Owner records"));assert.ok(vm.runInContext("recordBook()",ctx).includes("Greatest and worst single games"));
 const divisions=vm.runInContext("divisionStats(D.games,divisionAlignment())",ctx);

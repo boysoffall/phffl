@@ -279,27 +279,37 @@ function ownerRecordRows(data,mode="career",metric="wins",scope="all",year="all"
   rows=[...groups.values()];
  }
  const round=n=>Math.round((n+Number.EPSILON)*100)/100;
- const rate=["winPct","ppg","margin","papg"].includes(metric),minGames=mode==="career"?30:8;
+ const def=ownerRecordMetricInfo(metric),rate=["winPct","ppg","margin","papg"].includes(def.key),minGames=mode==="career"?30:8;
+ if(mode==="season"&&def.shame)rows=rows.filter(r=>!r.ongoing);
  rows=rows.filter(r=>!rate||r.games>=minGames).map(r=>{
   const winPct=round(100*(r.wins+r.ties/2)/r.games),ppg=round(r.pf/r.games),margin=round((r.pf-r.pa)/r.games),papg=round(r.pa/r.games);
   return {...r,pf:round(r.pf),pa:round(r.pa),winPct,ppg,margin,papg,membership:membership.get(r.owner)||"Unknown"};
  });
- const low=metric==="papg";
- rows.sort((a,b)=>(low?1:-1)*(a[metric]-b[metric])||a.owner.localeCompare(b.owner)||(a.year||0)-(b.year||0));
- let rank=0;return rows.map((r,i)=>{if(!i||r[metric]!==rows[i-1][metric])rank=i+1;return {...r,rank}});
+ rows.sort((a,b)=>(def.asc?1:-1)*(a[def.key]-b[def.key])||a.owner.localeCompare(b.owner)||(a.year||0)-(b.year||0));
+ let rank=0;return rows.map((r,i)=>{if(!i||r[def.key]!==rows[i-1][def.key])rank=i+1;return {...r,rank,value:r[def.key]}});
 }
 const ownerRecordMetrics={wins:"Most wins",winPct:"Best winning percentage",pf:"Most points scored",ppg:"Highest points per game",margin:"Best scoring margin per game",papg:"Fewest points allowed per game",losses:"Most losses",games:"Most games played"};
+const ownerShameMetrics={fewWins:{label:"Fewest wins",key:"wins",asc:true},worstWinPct:{label:"Worst winning percentage",key:"winPct",asc:true},fewPoints:{label:"Fewest points scored",key:"pf",asc:true},lowestPPG:{label:"Lowest points per game",key:"ppg",asc:true},worstMargin:{label:"Worst scoring margin per game",key:"margin",asc:true},mostPA:{label:"Most points allowed",key:"pa",asc:false},mostPAPG:{label:"Most points allowed per game",key:"papg",asc:false}};
+function ownerRecordMetricInfo(metric){
+ if(ownerShameMetrics[metric])return {...ownerShameMetrics[metric],shame:true};
+ return {label:ownerRecordMetrics[metric]||ownerRecordMetrics.wins,key:ownerRecordMetrics[metric]?metric:"wins",asc:metric==="papg",shame:metric==="losses"};
+}
+function ownerRecordRankSelect(mode,metric){
+ if(mode!=="season")return select("recordOwnerMetric","Rank by",Object.entries(ownerRecordMetrics),metric);
+ const good=Object.entries(ownerRecordMetrics).filter(([id])=>id!=="losses"),bad=[["losses",ownerRecordMetrics.losses],...Object.entries(ownerShameMetrics).map(([id,def])=>[id,def.label])];
+ return '<div class="control"><label for="recordOwnerMetric">Rank by</label><select id="recordOwnerMetric" data-state="recordOwnerMetric"><optgroup label="Hall of Fame">'+options(good,metric)+'</optgroup><optgroup label="Hall of Shame">'+options(bad,metric)+'</optgroup></select></div>';
+}
 function ownerRecordsSection(){
- const mode=state.recordOwnerMode,metric=state.recordOwnerMetric,scope=state.recordOwnerScope,year=state.recordOwnerYear,rows=ownerRecordRows(D,mode,metric,scope,year);
+ const mode=state.recordOwnerMode,metric=state.recordOwnerMetric,scope=state.recordOwnerScope,year=state.recordOwnerYear,rows=ownerRecordRows(D,mode,metric,scope,year),def=ownerRecordMetricInfo(metric);
  const tabs='<div class="player-tabs owner-record-tabs" role="group" aria-label="Owner record duration">'+[["career","Career"],["season","Single season"]].map(([id,label])=>'<button type="button" data-record-owner-mode="'+id+'" class="'+(mode===id?"selected":"")+'" aria-pressed="'+(mode===id)+'">'+label+'</button>').join("")+'</div>';
  const years=[...new Set(D.seasons.map(s=>Number(s.season)))].sort((a,b)=>b-a);
- const controls='<div class="controls">'+select("recordOwnerMetric","Rank by",Object.entries(ownerRecordMetrics),metric)+select("recordOwnerScope","Owners",[["all","All owners"],["current","Current owners"],["former","Former owners"]],scope)+(mode==="season"?select("recordOwnerYear","Season",allYears(years),year):"")+'</div>';
+ const controls='<div class="controls">'+ownerRecordRankSelect(mode,metric)+select("recordOwnerScope","Owners",[["all","All owners"],["current","Current owners"],["former","Former owners"]],scope)+(mode==="season"?select("recordOwnerYear","Season",allYears(years),year):"")+'</div>';
  const format=(r,m)=>m==="winPct"?fmt(r[m])+"%":["wins","losses","games"].includes(m)?fmt(r[m],0):(m==="margin"&&r[m]>0?"+":"")+fmt(r[m]);
  const recordText=r=>r.wins+"–"+r.losses+(r.ties?"–"+r.ties:"");
- const list=rows.length?'<div class="card player-record-list" aria-label="'+esc(ownerRecordMetrics[metric])+'">'+rows.slice(0,state.recordOwnerLimit).map(r=>'<div class="row-record player-record-row"><div><span class="mini muted player-record-rank">#'+r.rank+'</span> <strong>'+ol(r.owner)+'</strong> <span class="mini muted">'+esc(mode==="season"?r.year:r.from+'–'+r.to)+'</span><p class="mini muted">'+(mode==="season"?(r.team?esc(r.team.trim())+' · ':"")+(r.ongoing?'In progress · ':""):fmt(r.seasons,0)+' seasons · '+esc(r.membership)+' · ')+recordText(r)+' · '+fmt(r.winPct)+'% win rate</p><p class="mini muted">'+fmt(r.pf)+' PF · '+fmt(r.ppg)+' PPG · '+fmt(r.games,0)+' games</p></div><div class="small-stat">'+format(r,metric)+(["pf","ppg","margin","papg"].includes(metric)?'<span class="mini muted"> pts</span>':"")+'</div></div>').join("")+'</div>':'<div class="empty">No eligible owner records match these filters.</div>';
+ const list=rows.length?'<div class="card player-record-list" aria-label="'+esc(def.label)+'">'+rows.slice(0,state.recordOwnerLimit).map(r=>'<div class="row-record player-record-row"><div><span class="mini muted player-record-rank">#'+r.rank+'</span> <strong>'+ol(r.owner)+'</strong> <span class="mini muted">'+esc(mode==="season"?r.year:r.from+'–'+r.to)+'</span><p class="mini muted">'+(mode==="season"?(r.team?esc(r.team.trim())+' · ':"")+(r.ongoing?'In progress · ':""):fmt(r.seasons,0)+' seasons · '+esc(r.membership)+' · ')+recordText(r)+' · '+fmt(r.winPct)+'% win rate</p><p class="mini muted">'+fmt(r.pf)+' PF · '+fmt(r.ppg)+' PPG · '+fmt(r.games,0)+' games</p></div><div class="small-stat">'+format(r,def.key)+(["pf","pa","ppg","margin","papg"].includes(def.key)?'<span class="mini muted"> pts</span>':"")+'</div></div>').join("")+'</div>':'<div class="empty">No eligible owner records match these filters.</div>';
  const more=rows.length>state.recordOwnerLimit?'<div class="buttons"><button type="button" class="btn outline" id="moreOwnerRecords">Show more owner records</button></div>':'';
- const limit=["winPct","ppg","margin","papg"].includes(metric)?' Minimum '+(mode==="career"?30:8)+' documented games for rate rankings.':"";
- return sec("Owner records",tabs+controls+'<h3>'+esc(ownerRecordMetrics[metric])+'</h3><p class="mini muted">'+(mode==="career"?"Cumulative regular-season results":"Regular-season results by owner and year")+' · Showing '+Math.min(rows.length,state.recordOwnerLimit)+' of '+rows.length+' ranked results.'+limit+'</p>'+list+more+'<p class="note">Career and season rankings use official regular-season standings from 2010 onward, including verified current-season results to date. Win rate counts ties as half a win; PPG and scoring margin use actual games played. Career rates are weighted by games. Raw scoring and season lengths differ by era; postseason and pre-2010 championship-only records are excluded.</p>');
+ const limit=["winPct","ppg","margin","papg"].includes(def.key)?' Minimum '+(mode==="career"?30:8)+' documented games for rate rankings.':"";
+ return sec("Owner records",tabs+controls+'<h3>'+esc(def.label)+'</h3><p class="mini muted">'+(mode==="career"?"Cumulative regular-season results":"Regular-season results by owner and year")+' · Showing '+Math.min(rows.length,state.recordOwnerLimit)+' of '+rows.length+' ranked results.'+limit+(mode==="season"&&def.shame?" Completed regular seasons only.":"")+'</p>'+list+more+'<p class="note">Career and season rankings use official regular-season standings from 2010 onward, including verified current-season results to date. Win rate counts ties as half a win; PPG and scoring margin use actual games played. Career rates are weighted by games. Raw scoring and season lengths differ by era; postseason and pre-2010 championship-only records are excluded. Hall of Shame season rankings exclude unfinished regular seasons so incomplete totals cannot set a negative record.</p>');
 }
 
 function recordBook(){
