@@ -24,7 +24,8 @@ def main():
    if r['player'] in ('N/A','-',''): continue
    name=SPELL.get(r['player'],r['player'])
    pos={'Marquise Brown':'WR','Dez Fitzpatrick':'WR','Eno Benjamin':'RB','Antonio Gibson':'RB'}.get(name,r['position'])
-   picks.append(dict(year=s['year'],pick=r['pick'],round=r['round'],owner=TEAM.get(norm(r['team'])),team=r['team'].rstrip('*'),name=name,position=pos,source='PHFFL draft board',viaTrade=r['team'].endswith('*')))
+   picks.append(dict(year=s['year'],pick=r['pick'],round=r['round'],owner=r.get('owner',TEAM.get(norm(r['team']))),team=r['team'].rstrip('*'),name=name,position=pos,source=s.get('source','PHFFL draft board'),viaTrade=r.get('viaTrade',r['team'].endswith('*'))))
+   if s.get('archiveOnly'): picks[-1].update(archiveOnly=True,sourceDate=s['sourceDate'])
  for y,season in evidence['seasons'].items():
   for d in season['drafts']:
    for p in d['picks']:
@@ -72,6 +73,9 @@ def main():
    for t in p.get('titles',[]):
     if int(t['year'])>=y:titles.add((int(t['year']),t['owner']))
   r.update(points=round(pts,2),ownerPoints=round(own,2) if r['owner'] else None,starts=starts,ownerStarts=ownstarts if r['owner'] else None,value=round(normalized,2),careerPoints=round(career,2),careerOwnerPoints=round(careerown,2) if r['owner'] else None,titles=len(titles),grade='Pending',score=None,complete=y+1<=through and all(coverage.get(j,{}).get('complete') for j in (y,y+1)),estimated=any(coverage.get(j,{}).get('partial',0)>0 for j in (y,y+1)),identity='Matched' if hits else 'No documented starts matching player')
+  if r.get('archiveOnly'):
+   # 2015/16 lineups are substantially incomplete; do not contaminate the peer ranks.
+   r.update(complete=False,estimated=True,grade='Archive only',score=None,value=None)
  # Grade based on empirical peer rank relative to draft-slot band. Leave recent players pending.
  pool=collections.defaultdict(list)
  for r in picks:
@@ -89,6 +93,6 @@ def main():
    best=max(later,key=lambda x:x['value'])
    if best['value']>r['value']:
     r['laterValue']={'name':best['name'],'pick':best['pick'],'points':best['points'],'value':best['value']}
- output={'status':'verified','through':through,'picks':sorted(picks,key=lambda r:(r['year'],r['pick'])),'coverage':[{'year':y,'picks':sum(r['year']==y for r in picks),'source':'PHFFL draft board' if y<2023 else 'Sleeper'} for y in sorted({r['year'] for r in picks})]}
+ output={'status':'verified','through':through,'picks':sorted(picks,key=lambda r:(r['year'],r['pick'])),'coverage':[{'year':y,'picks':sum(r['year']==y for r in picks),'source':next(r['source'] for r in picks if r['year']==y)} for y in sorted({r['year'] for r in picks})]}
  print(json.dumps(output,separators=(',',':')))
 if __name__=='__main__':main()

@@ -1,5 +1,228 @@
 [
   {
+    "year": 2015,
+    "source": "Commissioner announcement",
+    "sourceDate": "2015-05-09",
+    "archiveOnly": true,
+    "rows": [
+      {
+        "round": 1,
+        "pick": 1,
+        "owner": "Taylor Malcom",
+        "team": "Taylor Malcom",
+        "player": "Melvin Gordon",
+        "position": "RB",
+        "viaTrade": false
+      },
+      {
+        "round": 1,
+        "pick": 2,
+        "owner": "Tom Beenken",
+        "team": "Tom Beenken",
+        "player": "Todd Gurley",
+        "position": "RB",
+        "viaTrade": false
+      },
+      {
+        "round": 1,
+        "pick": 3,
+        "owner": "Nathan Pierce",
+        "team": "Nathan Pierce",
+        "player": "Amari Cooper",
+        "position": "WR",
+        "viaTrade": false
+      },
+      {
+        "round": 1,
+        "pick": 4,
+        "owner": "Sam Harvey",
+        "team": "Sam Harvey",
+        "player": "Duke Johnson Jr.",
+        "position": "RB",
+        "viaTrade": false
+      },
+      {
+        "round": 1,
+        "pick": 5,
+        "owner": "Jake Meyer",
+        "team": "Jake Meyer",
+        "player": "Kevin White",
+        "position": "WR",
+        "viaTrade": false
+      },
+      {
+        "round": 1,
+        "pick": 6,
+        "owner": "Daniel Laughridge",
+        "team": "Daniel Laughridge",
+        "player": "Jameis Winston",
+        "position": "QB",
+        "viaTrade": false
+      },
+      {
+        "round": 1,
+        "pick": 7,
+        "owner": "Chad Thompson",
+        "team": "Chad Thompson",
+        "player": "Marcus Mariota",
+        "position": "QB",
+        "viaTrade": false
+      },
+      {
+        "round": 1,
+        "pick": 8,
+        "owner": "Quin Pelz",
+        "team": "Quin Pelz",
+        "player": "DeVante Parker",
+        "position": "WR",
+        "viaTrade": false
+      },
+      {
+        "round": 1,
+        "pick": 9,
+        "owner": "Alex Vitzthum",
+        "team": "Alex Vitzthum",
+        "player": "Phillip Dorsett",
+        "position": "WR",
+        "viaTrade": false
+      },
+      {
+        "round": 1,
+        "pick": 10,
+        "owner": "Ben Nielsen",
+        "team": "Ben Nielsen",
+        "player": "Nelson Agholor",
+        "position": "WR",
+        "viaTrade": false
+      },
+      {
+        "round": 1,
+        "pick": 11,
+        "owner": "Taylor Conlon",
+        "team": "Taylor Conlon",
+        "player": "Breshad Perriman",
+        "position": "WR",
+        "viaTrade": false
+      },
+      {
+        "round": 1,
+        "pick": 12,
+        "owner": "Nic Lauterbach",
+        "team": "Nic Lauterbach",
+        "player": "Ameer Abdullah",
+        "position": "RB",
+        "viaTrade": false
+      }
+    ]
+  },
+  {
+    "year": 2016,
+    "source": "Commissioner announcement",
+    "sourceDate": "2016-05-21",
+    "archiveOnly": true,
+    "rows": [
+      {
+        "round": 1,
+        "pick": 1,
+        "owner": "Alex Vitzthum",
+        "team": "Alex Vitzthum",
+        "player": "Ezekiel Elliott",
+        "position": "RB",
+        "viaTrade": false
+      },
+      {
+        "round": 1,
+        "pick": 2,
+        "owner": "Chad Thompson",
+        "team": "Chad Thompson",
+        "player": "Devontae Booker",
+        "position": "RB",
+        "viaTrade": false
+      },
+      {
+        "round": 1,
+        "pick": 3,
+        "owner": "Tom Beenken",
+        "team": "Tom Beenken",
+        "player": "Josh Doctson",
+        "position": "WR",
+        "viaTrade": false
+      },
+      {
+        "round": 1,
+        "pick": 4,
+        "owner": "Daniel Laughridge",
+        "team": "Daniel Laughridge",
+        "player": "Sterling Shepard",
+        "position": "WR",
+        "viaTrade": false
+      },
+      {
+        "round": 1,
+        "pick": 5,
+        "owner": "Jake Meyer",
+        "team": "Jake Meyer",
+        "player": "Laquon Treadwell",
+        "position": "WR",
+        "viaTrade": false
+      },
+      {
+        "round": 1,
+        "pick": 6,
+        "owner": "Nathan Pierce",
+        "team": "Nathan Pierce",
+        "player": "Corey Coleman",
+        "position": "WR",
+        "viaTrade": true
+      },
+      {
+        "round": 1,
+        "pick": 7,
+        "owner": "Sam Harvey",
+        "team": "Sam Harvey",
+        "player": "Derrick Henry",
+        "position": "RB",
+        "viaTrade": false
+      },
+      {
+        "round": 1,
+        "pick": 8,
+        "owner": "Taylor Conlon",
+        "team": "Taylor Conlon",
+        "player": "Michael Thomas",
+        "position": "WR",
+        "viaTrade": false
+      },
+      {
+        "round": 1,
+        "pick": 9,
+        "owner": "Ben Nielsen",
+        "team": "Ben Nielsen",
+        "player": "Kenneth Dixon",
+        "position": "RB",
+        "viaTrade": false
+      },
+      {
+        "round": 1,
+        "pick": 10,
+        "owner": "Ben Nielsen",
+        "team": "Ben Nielsen",
+        "player": "Tyler Boyd",
+        "position": "WR",
+        "viaTrade": false
+      },
+      {
+        "round": 1,
+        "pick": 11,
+        "owner": "Quin Pelz",
+        "team": "Quin Pelz",
+        "player": "C.J. Prosise",
+        "position": "RB",
+        "viaTrade": false
+      }
+    ]
+  },
+  {
     "year": 2018,
     "rows": [
       {

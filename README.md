@@ -78,6 +78,8 @@ The Trade Center and Tribunal landing pages present the same compact owner ledge
 
 ### Rookie Draft Room (staged)
 
+The 2015 and 2016 commissioner announcements supply 23 recovered rookie selections (2015 complete, 2016 pick 1.12 unconfirmed). These are archive-only: incomplete 2015/2016 lineups and the 2017 redraft prevent comparable draft grades. Documented partial scoring is shown separately and excluded from the grade benchmark and owner ledger scoring.
+
 The 2018–2022 commissioner-maintained, offline rookie draft boards supply 118
 documented selections (two 2.12 slots were unfilled). The verified Sleeper
 draft evidence supplies 72 more for 2023–2025. The 2013/2014 mini-drafts and
@@ -102,7 +104,7 @@ connection or raw private document is published.
 The public draft archive adds the documented 2017 ESPN startup (228 picks),
 2026 Sleeper startup (252 picks), 2013 mini-draft (89 of
 90 slots), 2014 mini-draft (29 of 32 slots, including two draft-pick rights),
-and 22 offline 2019–2021 rookie-pick movements. The movements are not added
+and 42 offline 2016–2024 rookie-pick movement records (22 from prior trackers, 20 recovered from dated commissioner announcements; 2017 rights were superseded by the startup). The movements are not added
 to the historical Sleeper trade totals or Tribunal scores, because the
 other assets involved are generally unknown.
 
@@ -117,6 +119,8 @@ daily player-archive refresh recalculates the live rookie grades from the
 verified historical boards and Sleeper evidence.
 
 ### Constitution & traditions
+The 2014–2023 commissioner announcements also document seven season award records (including unknown awards explicitly flagged), three Nerf Howler results, the 2016 scoring and roster expansion changes, and the 2018 implementation of Standings Week. Only normalized league facts, not private messages or identifying account data, are published.
+
 The final navigation item (`#constitution`) documents the 2005 founding story, Race to Three, owners-meeting governance, traditions, year-specific economics and league milestones. Historical owner materials are summarized, with offseason proposals distinguished from adopted settings; private applicant information is not published. Public Sleeper competition configuration is whitelisted into each daily season snapshot. A verified December 24, 2026 snapshot is available until the first successful daily configuration refresh. The commissioner supplied the locked 2026 poll: annual dues $100 ($75 to prize pool, $25 to Race to Three), $900 annual prize pool, $300 annual Empire Pot contributions at 12 owners, top-three payouts $540 + $120 Standings Week, $225 and $135; two-player Dirty Dan Taxi Squad, three rookie rounds and Wednesday 8 p.m. waivers. This supersedes the pre-vote application fee structure, which is retained as history. The actual collected pot balance is not inferred. Future offline amendments require commissioner confirmation.
 
 ## The PHFFL Oracle

@@ -384,10 +384,10 @@ if(playerData.rookieDraft?.status==="verified"){
  const draft=playerData.rookieDraft,picks=draft.picks;
  assert.ok(picks.length>=190);
  assert.equal(new Set(picks.map(p=>p.year+":"+p.pick)).size,picks.length);
- assert.ok(picks.filter(p=>p.year<=2022).length===118);
+ assert.ok(picks.filter(p=>p.year>=2018&&p.year<=2022).length===118);
  assert.ok(picks.filter(p=>p.year>=2023&&p.year<=2025).length===72);
  assert.ok(picks.filter(p=>!p.owner).every(p=>p.year===2020&&[9,13].includes(p.pick)));
- assert.ok(picks.every(p=>p.complete?p.score>=0&&p.score<=100:p.grade==="Pending"&&p.score===null));
+ assert.ok(picks.every(p=>p.complete?p.score>=0&&p.score<=100:(p.archiveOnly?p.grade==="Archive only":p.grade==="Pending")&&p.score===null));
  assert.ok(picks.every(p=>p.ownerPoints===null||p.ownerPoints<=p.points+0.01));
  assert.equal(picks.find(p=>p.year===2021&&p.pick===17).name,"Amon-Ra St. Brown");
  assert.equal(picks.find(p=>p.year===2021&&p.pick===17).owner,"Daniel Laughridge");
@@ -410,7 +410,17 @@ for(const [year,type,total] of [[2013,"expansion",89],[2014,"expansion",29],[201
  assert.equal(new Set(b.picks.map(p=>p.pick)).size,total);
  assert.ok(b.picks.every(p=>data.owners.some(o=>o.owner_name===p.owner)));
 }
-assert.equal(draftHistory.pickMovements.length,22);
+assert.equal(draftHistory.pickMovements.length,42);
+assert.equal(draftHistory.historicalAwards.length,7);
+assert.equal(draftHistory.howlerResults.length,3);
+const recovered=draftHistory.rookieSnapshot.picks.filter(p=>p.archiveOnly);
+assert.equal(recovered.length,23);
+assert.equal(recovered.filter(p=>p.year===2015).length,12);
+assert.equal(recovered.filter(p=>p.year===2016).length,11);
+assert.ok(recovered.every(p=>!p.complete&&p.score===null&&p.grade==="Archive only"));
+assert.equal(recovered.find(p=>p.year===2016&&p.pick===7).name,"Derrick Henry");
+assert.equal(recovered.find(p=>p.year===2016&&p.pick===4).owner,"Daniel Laughridge");
+if(playerData.rookieDraft?.picks?.some(p=>p.archiveOnly))assert.equal(playerData.rookieDraft.picks.filter(p=>p.archiveOnly).length,23);
 assert.equal(draftHistory.boards.find(b=>b.year===2014).picks.filter(p=>p.position==="Pick right").length,2);
 assert.equal(draftHistory.rookieSnapshot.picks.length>=190,true);
 assert.equal(draftHistory.rookieSnapshot.picks.filter(p=>p.year===2023).length,24);
@@ -428,8 +438,11 @@ built=vm.runInContext("draftRoom()",ctx);assert.ok(built.includes("Title-game PT
 vm.runInContext("state.draftOwner='Taylor Conlon';state.draftTab='movements';state.draftYear='all'",ctx);
 built=vm.runInContext("draftRoom()",ctx);assert.ok(built.includes("2020 1st Rounder")&&built.includes("not full trades"));
 vm.runInContext("state.draftOwner='Sam Harvey';state.draftTab='rookie';state.draftYear='all'",ctx);
-built=vm.runInContext("draftRoom()",ctx);assert.ok(built.includes("DK Metcalf")&&!built.includes("Clyde Edwards-Helaire"));
+built=vm.runInContext("draftRoom()",ctx);assert.ok(built.includes("DK Metcalf")&&!built.includes("Clyde Edwards-Helaire")&&built.includes("Derrick Henry"));
 vm.runInContext("state.draftOwner='all';state.draftTab='rookie';state.draftYear='all'",ctx);
+ctx.draftFilter="2016";vm.runInContext("state.draftYear=draftFilter",ctx);
+built=vm.runInContext("draftRoom()",ctx);assert.ok(built.includes("Ezekiel Elliott")&&built.includes("Archive only")&&built.includes("selection is unconfirmed"));
+vm.runInContext("state.draftYear='all'",ctx);
 console.log("Startup, expansion, title roster, archived pick movements, and owner-scoped archive render tests passed.");
 
 // Constitution: verified configuration is whitelisted; archive and live content stay separate.
