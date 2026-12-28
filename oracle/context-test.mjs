@@ -61,13 +61,17 @@ try{
  const env={QUOTA:{getByName:()=>quota},ARCHIVE:{getByName:()=>archive},AI:{run:async(model,args)=>{calls.push(args);const content=answers.shift();assert(content!==undefined,'unexpected inference');return {choices:[{message:{content}}],usage:{neurons:20}};}}};
  const request=async(question,history=[])=>{const r=await worker.fetch(new Request('https://example.test/ask',{method:'POST',headers:{Origin:'https://phffl.com','Content-Type':'application/json','CF-Connecting-IP':'192.0.2.1'},body:JSON.stringify({question,history})}),env,{waitUntil(){}});assert.equal(r.status,200);return r.json()};
  answers.push('ALLOW');const both=await request(q1,[previous]);assert.match(both.answer,/Nope/);assert.equal(calls.length,1);
- answers.push('ALLOW','Mahomes owns both records: 428 regular-season points in 2022 and 497.8 including the playoffs in 2020.');
- const single=await request(q5);assert.match(single.answer,/Mahomes/);assert.equal(calls.length,3);
+ answers.push('ALLOW');
+ const single=await request(q5);assert.match(single.answer,/Mahomes/);assert.equal(calls.length,2);
  answers.push('ALLOW','The PHFFL has 21 completed championships, nine Hall-worthy reasons to brag, and its own trade tribunal. Of course we are biased!');
  // Avoid relying on invented numbers in this mocked answer; "nine" is also verified.
- const banter=await request(q4);assert.match(banter.answer,/PHFFL/);assert.equal(calls.length,5);
+ const banter=await request(q4);assert.match(banter.answer,/PHFFL/);assert.equal(calls.length,4);
  assert.equal(answers.length,0);
- answers.push('');const fallback=await request(q5);assert.match(fallback.answer,/428 points in the regular season/);assert.match(fallback.answer,/497.8 points including the postseason/);assert.equal(calls.length,6);
+ answers.push('');const fallback=await request(q5);assert.match(fallback.answer,/428 points in the regular season/);assert.match(fallback.answer,/497.8 points including the postseason/);assert.equal(calls.length,5);
  assert.equal(answers.length,0);
- console.log('Worker fast paths: championship follow-up needs one classifier call; record and banter need classification + writing only.');
+ const livePrompt="Compare the 2020 Boys of Fall to Ben Nielsen's 2018 team. Which was better?";
+ answers.push('ALLOW');const comp=await request(livePrompt);assert.match(comp.answer,/164.85 PPG/);assert.match(comp.answer,/159.21 PPG/);assert.match(comp.answer,/lost the final/);assert.equal(calls.length,6);
+ answers.push('ALLOW');const follow=await request('Did both teams win a ship?',[{question:livePrompt,answer:comp.answer}]);assert.match(follow.answer,/Nope — only one/);assert.match(follow.answer,/2018 OBJYN/);assert.equal(calls.length,7);
+ assert.equal(answers.length,0);
+ console.log('Worker fast paths: championship follow-up needs one classifier call; verified single-season record also needs one classifier call; banter needs classification + writing only.');
 }finally{unlinkSync(path);}

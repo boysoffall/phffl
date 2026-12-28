@@ -19,6 +19,7 @@ export function draftProblems(answer,plan,results,reference,catalog){
  const checked=results.filter(r=>Array.isArray(r.rows)&&r.rows.length>0&&r.metric!=='reference');
  if(!checked.length)return [];
  const errors=[],text=norm(answer);
+ if(checked.some(r=>r.metric==='leagueFacts')&&(answer.trim().split(/\s+/).length>65||/\b(?:no other league|every other league|by every metric|objectively the greatest)\b/i.test(answer)))errors.push('banter should be brief and clearly subjective');
  if(checked.length===1&&plan.intent==='rank'&&Number.isFinite(checked[0].rows[0]?.value)){
   const r=checked[0],lead=r.rows[0],ties=r.rows.filter(x=>x.value===lead.value);
   if(!ties.some(row=>termsFor(row,catalog).some(t=>includes(text,t))&&(!['owner_year','player_year'].includes(r.group)||!row.year||includes(text,row.year))))errors.push('verified top-ranked result not named');

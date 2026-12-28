@@ -14,33 +14,57 @@ const escapeRE=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const yearsIn=s=>[...new Set((String(s).match(yearRE)||[]).map(Number))];
 const metric=(m,extra={})=>({metric:m,scope:'all',...extra});
 const fixed=(m,ref,extra={})=>metric(m,{owners:[ref.owner],from:ref.year,to:ref.year,...extra});
+// Match historical franchise labels and owner names, ignoring optional "The".
+ // A name reused by multiple owners resolves only when the season disambiguates it.
+const aliasKey=s=>clean(s).replace(/^the /,'');
 export function teamSeasonRefs(text,catalog){
- const value=clean(text),refs=[];
+ const value=clean(text),index=new Map(),matches=[];
+ const add=(name,owner,year=null,priority=1)=>{
+  const alias=aliasKey(name);if(alias.length<3||!owner)return;
+  if(!index.has(alias))index.set(alias,[]);
+  index.get(alias).push({owner,year,priority});
+ };
  for(const o of catalog?.owners||[]){
-  const aliases=[o.name,o.team,o.alias].filter(x=>x&&clean(x).length>=5);
-  for(const alias of aliases){
-   const name=clean(alias),pattern=new RegExp('(?:^| )('+escapeRE(name)+')(?= |$)','g');
-   for(const match of value.matchAll(pattern)){
-    const at=match.index+match[0].length-match[1].length,end=at+name.length;
-    const after=value.slice(end,end+42),before=value.slice(Math.max(0,at-28),at);
-    const f=after.match(/^\s*(?:s\s+)?(20\d{2})\b/),b=before.match(/\b(20\d{2})\s*$/);
-    const year=Number(f?.[1]||b?.[1]);if(year)refs.push({owner:o.name,year,at});
-   }
+  add(o.name,o.name,null,4);add(o.alias,o.name,null,3);add(o.team,o.name,null,2);
+  const names=clean(o.name).split(' ');add(names[0],o.name,null,1);add(names.at(-1),o.name,null,1);
+ }
+ for(const t of catalog?.teamSeasons||[])add(t.team,t.owner,+t.year,5);
+ for(const [alias,candidates] of index){
+  const pattern=new RegExp('(?:^| )((?:the )?'+escapeRE(alias)+')(?= |$)','g');
+  for(const m of value.matchAll(pattern)){
+   const at=m.index+m[0].length-m[1].length,end=at+m[1].length;
+   const before=value.slice(Math.max(0,at-36),at),after=value.slice(end,end+44);
+   const b=before.match(/\b(20\d{2})\s*(?:season\s+)?$/);
+   const f=after.match(/^\s*(?:s\s+)?(?:(?:team|squad|roster|season)\s+)?(?:in\s+|from\s+|of\s+)?(20\d{2})\b/);
+   const year=Number(f?.[1]||b?.[1]);if(!year)continue;
+   const valid=candidates.filter(x=>x.year===null||x.year===year);
+   if(!valid.length)continue;
+   const priority=Math.max(...valid.map(x=>x.priority));
+   const owners=[...new Set(valid.filter(x=>x.priority===priority).map(x=>x.owner))];
+   if(owners.length===1)matches.push({owner:owners[0],year,at,end,priority});
   }
  }
- return [...new Map(refs.sort((a,b)=>a.at-b.at).map(r=>[r.owner+'|'+r.year,{owner:r.owner,year:r.year}])).values()];
+ // Prefer a whole, canonical name over an overlapping given name or surname.
+ // Prefer the historical label when a current team name was reused by someone else.
+ matches.sort((a,b)=>b.priority-a.priority||(b.end-b.at)-(a.end-a.at)||a.at-b.at);
+ const accepted=[];for(const x of matches)if(!accepted.some(y=>x.at<y.end&&y.at<x.end))accepted.push(x);
+ return [...new Map(accepted.sort((a,b)=>a.at-b.at).map(r=>[r.owner+'|'+r.year,{owner:r.owner,year:r.year}])).values()];
 }
+const titleQuestion=q=>! /\b(?:career|all time|all time titles|most championships|more championships|total titles)\b/.test(q)&&(/\b(?:win|won|winning|take|took|get|got|hoist|hoisted)\b.{0,45}\b(?:ship|championship|title|ring|trophy)\b/.test(q)||/\b(?:were|was|are)\b.{0,35}\bchampions?\b/.test(q)||/\bchampionships?\b.{0,20}\b(?:win|won|winner)\b/.test(q));
+const simpleCompare=q=>/\b(?:compare|versus|vs|which.{0,30}(?:better|stronger|more dominant|more points|higher|more wins|bigger margin|better record)|who.{0,30}(?:better|more dominant|scored more|more wins|higher ppg)|how (?:do|did|does) .{0,40} stack up)\b/.test(q)&&!/\b(?:drafts?|trades?|players?|rosters?|lineups?|injur(?:y|ies)|schedule|luck|clutch|max pf|potential|points allowed|defense|postseason|playoff|against each other|head to head|what if)\b/.test(q);
+const exactQuery=r=>fixed('teamSeason',r,{group:'owner_year',limit:1});
 export function contextPlan(question,catalog,anchor=null){
  const q=clean(question),prior=anchor?.question||'',answer=anchor?.answer||'';
  const refs=teamSeasonRefs(question,catalog),priorRefs=teamSeasonRefs(prior,catalog),answerRefs=teamSeasonRefs(answer.slice(0,1400),catalog);
- const pair=refs.length===2?refs:priorRefs.length===2?priorRefs:answerRefs.length===2?answerRefs:null;
- const singular=refs.length===1?refs[0]:priorRefs.length===1?priorRefs[0]:answerRefs.length===1?answerRefs[0]:null;
- const titleQuestion=/\b(?:win|won|winning|take|took|get|got|hoist|hoisted)\b.{0,45}\b(?:ship|championship|title|ring|trophy)\b/.test(q);
- if(titleQuestion&&/\b(?:both|either|neither|each of (?:the|those|these))\b/.test(q)&&pair)return {intent:'compare',queries:pair.map(r=>fixed('teamSeason',r,{group:'owner_year',limit:1}))};
- if(titleQuestion&&/\b(?:that team|his team|their team|he|she|they|that squad)\b/.test(q)&&singular)return {intent:'compare',queries:[fixed('teamSeason',singular,{group:'owner_year',limit:1})]};
+ const requestedYears=yearsIn(question);const compatible=rs=>!requestedYears.length||requestedYears.every(y=>rs.some(x=>x.year===y));
+ const pair=refs.length===2?refs:refs.length?null:priorRefs.length===2&&compatible(priorRefs)?priorRefs:answerRefs.length===2&&compatible(answerRefs)?answerRefs:null;
+ const singular=refs.length===1?refs[0]:refs.length?null:priorRefs.length===1&&compatible(priorRefs)?priorRefs[0]:priorRefs.length>1?null:answerRefs.length===1&&compatible(answerRefs)?answerRefs[0]:null;
+ if(titleQuestion(q)&&pair&&(refs.length===2||/\b(?:both|either|neither|each|which|those|these|they|the two)\b/.test(q)))return {intent:'compare',queries:pair.map(exactQuery)};
+ if(titleQuestion(q)&&singular&&(refs.length===1||/\b(?:that team|his team|their team|he|she|they|that squad|that year)\b/.test(q)))return {intent:'compare',queries:[exactQuery(singular)]};
+ if(simpleCompare(q)&&pair&&(refs.length===2||/\b(?:both|those|these|which|who|they|the two|each other)\b/.test(q)))return {intent:'compare',queries:pair.map(exactQuery)};
  if(/\b(?:who (?:was|were|played|started) (?:on|for)|who did .{0,55} start|(?:team|roster|lineup) (?:look like|consist of)|roster|starting lineup)\b/.test(q)&&singular&&!/\b(?:current|drafted|trade|this season|this year|next|who owns)\b/.test(q)){
   const queries=[fixed('seasonRoster',singular,{group:'player',limit:25,phase:'all'})];
-  if(catalog.championships?.some(c=>c.season===singular.year&&c.champion===singular.owner))queries.push(fixed('titleGameLineup',singular,{group:'player',limit:25,phase:'postseason'}));
+  if(catalog.championships?.some(c=>+c.season===singular.year&&c.champion===singular.owner))queries.push(fixed('titleGameLineup',singular,{group:'player',limit:25,phase:'postseason'}));
   return {intent:'list',queries};
  }
  const singleSeason=/\b(?:single season|one season|season ever|season in (?:phffl|league) history|best ever season|greatest ever season|individual season|season record)\b/.test(q);
@@ -74,7 +98,7 @@ export function contextQuery(q,D,P,c,rankRows){
    const year=+s.season,owner=s.owner,t=titleFor(D,year),wins=+s.wins,losses=+s.losses,ties=+s.ties||0,games=wins+losses+ties,points=+s.regular_season_points_for;
    if(!c.date(year)||!c.eligible(owner)||!games||!Number.isFinite(points)||(!exact&&!t))return [];
    const won=t?.champion===owner,runnerUp=t?.runner_up===owner;
-   return [{owner,year,team:s.team_name,games,wins,losses,ties,points:rn(points),ppg:rn(points/games),winPct:rn(100*(wins+ties/2)/games),championshipResult:won?'champion':runnerUp?'runner-up':t?'did not win':'not yet verified',champion:t?.champion||null,runnerUp:t?.runner_up||null,value:points}];
+   return [{owner,year,team:s.team_name,games,wins,losses,ties,points:rn(points),ppg:rn(points/games),allowed:rn(+s.regular_season_points_against/games),margin:rn((points-+s.regular_season_points_against)/games),winPct:rn(100*(wins+ties/2)/games),championshipResult:won?'champion':runnerUp?'runner-up':t?'did not win':'not yet verified',champion:t?.champion||null,runnerUp:t?.runner_up||null,value:points}];
   });
   const years=rows.map(x=>x.year);return base(rows,'Rank by verified regular-season total points, not championships or win percentage; completed seasons only unless an exact season is requested. Title history joined by owner and season.','#seasons',{period:years.length?[Math.min(...years),Math.max(...years)]:null});
  }
@@ -90,7 +114,7 @@ export function contextQuery(q,D,P,c,rankRows){
  }
  if(q.metric==='leagueFacts'){
   const data={completedChampionships:D.championships.length,championshipWinningOwners:new Set(D.championships.map(x=>x.champion)).size,firstTitle:D.championships[0]?.season,latestTitle:D.championships.at(-1)?.season,individualHallMembers:P.hallOfFame?.members?.length,defensiveLegends:P.hallOfFame?.defensiveLegends?.members?.length,podcastEpisodes:D.podcast?.episodes?.length,tradeTribunal:!!P.tradeTribunal,rookieDraft:!!P.rookieDraft,pressArchive:true,comparison:'No data about other leagues; greatest is playful opinion.'};
-  return base([{...data,value:data.completedChampionships}],'Verified league facts, not comparative global league data.','#home');
+  return base([{...data,value:data.completedChampionships}],'Verified league facts, not comparative global league data.','#champions');
  }
  if(q.metric==='hofBallot'){
   const H=P.hallOfFame,last=H?.classes?.at(-1);if(!Number.isInteger(last?.through))return base([],'Next Hall class is not yet verified.','#players',{status:'unavailable'});
@@ -112,15 +136,31 @@ export function contextQuery(q,D,P,c,rankRows){
  }
  return null;
 }
+const label=r=>r.year+' '+String(r.team||r.owner).replace(/^the /i,'')+' ('+r.owner+')';
+const titleText=r=>r.championshipResult==='champion'?'won the ship':r.championshipResult==='runner-up'?'lost the final':r.championshipResult==='not yet verified'?'title result not yet verified':'did not win the title';
+const fmt=n=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:2}):'unavailable';
 export function directContextAnswer(question,plan,results){
  const q=clean(question);
- if(plan.intent!=='compare'||!plan.queries.length||!plan.queries.every(x=>x.metric==='teamSeason'&&x.from===x.to&&x.owners?.length===1)||!/\b(?:win|won|get|got|take|took|hoist|hoisted)\b.{0,45}\b(?:ship|championship|title|ring|trophy)\b/.test(q))return '';
- if(results.some(r=>r.rows?.length!==1))return '';
- const rows=results.map(r=>r.rows[0]);if(rows.some(r=>r.championshipResult==='not yet verified'))return '';
- const winners=rows.filter(r=>r.championshipResult==='champion').length;
- const summary=rows.length===2?(winners===2?'Yep — both won it.':winners===1?'Nope — only one of them brought home the trophy.':'Nope — neither won the ship.'):(winners?'Yep — that team won it.':'Nope — that team did not win it.');
- const lines=rows.map(r=>'**'+r.year+' '+(r.team||r.owner)+' ('+r.owner+'):** '+(r.championshipResult==='champion'?'Champions'+(r.runnerUp?', beating '+r.runnerUp+' in the final.':'.'):r.championshipResult==='runner-up'?'Lost the championship to '+r.champion+'.':'Did not win; '+r.champion+' was champion.'));
- return summary+'\n\n'+lines.join('\n');
+ if(plan.intent!=='compare'||!plan.queries.length||!plan.queries.every(x=>x.metric==='teamSeason'&&x.from===x.to&&x.owners?.length===1)||results.some(r=>r.rows?.length!==1))return '';
+ const rows=results.map(r=>r.rows[0]);
+ if(titleQuestion(q)){
+  if(rows.some(r=>r.championshipResult==='not yet verified'))return '';
+  const winners=rows.filter(r=>r.championshipResult==='champion').length;
+  const either=/\b(?:either|at least one)\b/.test(q),neither=/\bneither\b/.test(q),which=/\bwhich\b/.test(q);
+  const summary=rows.length===2?(which?(winners===2?'Both won it.':winners===1?'Only one brought home the trophy.':'Neither won the ship.'):either?(winners?'Yep — '+(winners===2?'both won it.':'one of them brought home the trophy.'):'Nope — neither won the ship.'):neither?(winners?'Nope — '+(winners===2?'both won it.':'one of them won it.'):'Correct — neither won it.'):winners===2?'Yep — both won it.':winners===1?'Nope — only one of them brought home the trophy.':'Nope — neither won the ship.'):(winners?'Yep — that team won it.':'Nope — that team did not win it.');
+  return summary+'\n\n'+rows.map(r=>'**'+label(r)+':** '+(r.championshipResult==='champion'?'Champions'+(r.runnerUp?', beating '+r.runnerUp+' in the final.':'.'):r.championshipResult==='runner-up'?'Lost the championship to '+r.champion+'.':'Did not win; '+r.champion+' was champion.')).join('\n');
+ }
+ if(rows.length!==2||!simpleCompare(q)||rows.some(r=>!Number.isFinite(r.ppg)||!Number.isFinite(r.margin)))return '';
+ const [a,b]=rows,lead=k=>a[k]>b[k]?a:b[k]>a[k]?b:null;
+ const record=r=>r.wins+'–'+r.losses+(r.ties?'–'+r.ties:'');
+ const scoreLine=r=>'**'+label(r)+':** '+fmt(r.points)+' regular-season points ('+fmt(r.ppg)+' PPG), '+record(r)+' ('+fmt(r.winPct)+'% wins), '+(r.margin>=0?'+':'')+fmt(r.margin)+' average margin; '+titleText(r)+'.';
+ const metric=/\b(?:ppg|points per game|per game scoring)\b/.test(q)?'ppg':/\b(?:total points|scored more|more points)\b/.test(q)?'points':/\b(?:win percentage|win rate|higher win pct)\b/.test(q)?'winPct':/\b(?:more wins|won more games)\b/.test(q)?'wins':/\b(?:margin|point differential)\b/.test(q)?'margin':null;
+ if(metric){const best=lead(metric);return (best?'**'+label(best)+'** leads on '+({ppg:'points per game',points:'total points',winPct:'winning percentage',wins:'wins',margin:'average scoring margin'}[metric])+'.':'They’re tied on that measure.')+'\n\n'+rows.map(scoreLine).join('\n');}
+ const ppg=lead('ppg'),win=lead('winPct'),margin=lead('margin'),champions=rows.filter(r=>r.championshipResult==='champion');
+ const better=champions.length===1?champions[0]:ppg&&ppg===win&&ppg===margin?ppg:null;
+ const opening=better?(champions.length===1?'I’m taking **'+label(better)+'** for the better overall season. The championship tips the scales.':'I’m taking **'+label(better)+'** — the scoring rate, win rate and margin all point the same way.'):'It depends what you value: scoring, regular-season dominance or a championship.';
+ const contrasts=ppg&&win&&ppg!==win?label(ppg)+' scored more per game, while '+label(win)+' had the better win rate'+(win===margin?' and average margin':'')+'.':'';
+ return opening+'\n\n'+rows.map(scoreLine).join('\n')+(contrasts?'\n\n'+contrasts:'')+(a.games!==b.games?' Different schedule lengths make total points alone a poor comparison.':'')+(a.year!==b.year?' Cross-era scoring and rules may differ.':'');
 }
 
 // No arbitrary text or instructions can pass this narrow grammar. Only use it when the
@@ -133,4 +173,12 @@ export function verifiedPlayerSeasonAnswer(results){
  if(!results.length||!results.every(r=>r.metric==='playerPoints'&&r.group==='player_year'&&r.rows?.length&&Number.isFinite(r.rows[0].value)))return '';
  const lines=results.map(r=>{const x=r.rows[0];return '**'+x.player+' ('+x.year+')** — '+x.value.toLocaleString('en-US',{maximumFractionDigits:2})+' points '+(r.phase==='regular'?'in the regular season':r.phase==='all'?'including the postseason':'in the postseason')+'.';});
  return (results.length===2&&results[0].rows[0].player===results[1].rows[0].player?'Same player, two different seasons.\n\n':'')+lines.join('\n\n');
+}
+
+export function verifiedLeagueBanter(results){
+ const x=results.find(r=>r.metric==='leagueFacts')?.rows?.[0];
+ if(!x)return '';
+ const evidence=[Number.isFinite(x.completedChampionships)?x.completedChampionships+' championships in the books':null,Number.isFinite(x.individualHallMembers)?'a '+x.individualHallMembers+'-member Hall of Fame':null,x.tradeTribunal?'a trade tribunal':null].filter(Boolean);
+ if(!evidence.length)return '';
+ return 'Absolutely. '+evidence.slice(0,2).join(' and ')+'. We treat fantasy football arguments like league history. Spectacularly biased? Of course.';
 }
