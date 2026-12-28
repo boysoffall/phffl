@@ -169,3 +169,6 @@
 
 /* Player scoring record book */
 .record-book-tabs{margin:20px 0 8px}.player-record-tabs{max-width:580px;width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 14px}.player-record-tabs button{min-height:44px;white-space:normal}.player-record-list{padding-top:4px;padding-bottom:4px}.player-record-row{align-items:center}.player-record-row p{margin:4px 0 0;overflow-wrap:anywhere}.player-record-rank{font-variant-numeric:tabular-nums;display:inline-block;min-width:2.3em}.player-record-row .small-stat .mini{font-family:inherit;font-size:.72rem;font-weight:400}.player-record-row .small-stat{font-variant-numeric:tabular-nums}@media(max-width:480px){.player-record-row .small-stat{font-size:1.25rem}.player-record-row .small-stat .mini{display:block;text-align:right}.record-book-tabs a{flex:1;text-align:center}.player-record-rank{min-width:1.9em}}
+
+/* Owner record duration switches */
+.owner-record-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:420px;width:100%;margin:0 0 14px}.owner-record-tabs button{min-height:44px;white-space:normal}

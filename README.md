@@ -140,3 +140,7 @@ Owner trend is a reusable archive-backed metric comparing the latest requested r
 ### Player scoring record book
 
 The Record book now links to `#records/players`: highest single-game score (one personal best per player for the selected period), highest single-season total (each player-season), and total career starter points. Filter by archived position or by season (game/season modes). All results use the verified `public/players.json` archive, including regular season and postseason/consolation; no Hall-only legacy estimates or bench scoring. Partial archive and current-season limitations are disclosed; rankings use hundredths of a point with shared ranks for ties. The daily archive refresh updates the leaderboards automatically.
+
+### Owner scoring and record leaderboards
+
+The League Records tab includes career and single-season regular-season leaderboards, with current/former/all owner and season filters. Rankings cover wins, losses, games, win percentage, points scored, PPG, scoring margin and fewest points allowed per game. Rates are computed from official standings as weighted ratios (ties = half a win), with 30 career games / 8 season games minimum. In-progress seasons are labeled and only verified games enter totals. Historical ownership and prior weekly records remain unchanged. The feature updates with the daily data refresh.

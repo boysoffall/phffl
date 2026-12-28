@@ -27,6 +27,14 @@ const app=await fs.readFile(new URL("../public/app.js",import.meta.url),"utf8");
 const ctx=vm.createContext({document:{querySelector:()=>({addEventListener(){}}),querySelectorAll:()=>[],addEventListener(){}},window:{addEventListener(){}},fetch:()=>new Promise(()=>{}),console,Intl,Date,URL,location:{hash:"#home"},history:{replaceState(){}}});
 vm.runInContext(app,ctx);ctx.testData=data;vm.runInContext("D=testData",ctx);
 for(const page of ["home","seasons","champions","owners","divisions","rivalry","recordBook","podcast","press","sources","transactions"])assert.ok(vm.runInContext(page+"()",ctx).length>30,page);
+const ownerCareer=JSON.parse(vm.runInContext('JSON.stringify(ownerRecordRows(D,"career","wins"))',ctx));
+assert.equal(ownerCareer.length,data.owners.filter(o=>o.seasons_with_full_records>0).length);
+for(const r of ownerCareer){const o=data.owners.find(o=>o.owner_name===r.owner);assert.equal(r.wins,+o.wins);assert.equal(r.losses,+o.losses);assert.equal(r.ties,+o.ties);assert.ok(Math.abs(r.pf-o.points_for)<0.011);}
+const ownerSeason=JSON.parse(vm.runInContext('JSON.stringify(ownerRecordRows(D,"season","pf"))',ctx));assert.ok(ownerSeason.every((r,i)=>!i||r.pf<=ownerSeason[i-1].pf));assert.equal(ownerSeason[0].pf,Math.max(...data.seasons.map(s=>+s.regular_season_points_for)));
+const ownerPPG=JSON.parse(vm.runInContext('JSON.stringify(ownerRecordRows(D,"season","ppg","current","2026"))',ctx));assert.ok(ownerPPG.every(r=>r.year===2026&&r.membership==="Current"&&r.games>=8&&Math.abs(r.ppg-r.pf/r.games)<.011));
+const ownerRate=JSON.parse(vm.runInContext('JSON.stringify(ownerRecordRows(D,"career","winPct","former"))',ctx));assert.ok(ownerRate.every(r=>r.membership==="Former"&&r.games>=30&&Math.abs(r.winPct-100*(r.wins+r.ties/2)/r.games)<.011));
+const ownerAllowed=JSON.parse(vm.runInContext('JSON.stringify(ownerRecordRows(D,"career","papg"))',ctx));assert.ok(ownerAllowed.every((r,i)=>!i||r.papg>=ownerAllowed[i-1].papg));
+assert.ok(vm.runInContext("recordBook()",ctx).includes("Owner records"));assert.ok(vm.runInContext("recordBook()",ctx).includes("Greatest and worst single games"));
 const divisions=vm.runInContext("divisionStats(D.games,divisionAlignment())",ctx);
 
 assert.equal(divisions.rows.length,divisions.wins[1]+divisions.wins[2]+divisions.ties);
