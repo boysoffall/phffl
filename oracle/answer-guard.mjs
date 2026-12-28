@@ -30,7 +30,7 @@ export function draftProblems(answer,plan,results,reference,catalog){
  }
  // Permit values actually present in data, rounding, ordinal list numbers, date/coverage
  // strings, and associated reference material. Never derive hypothetical wins from points.
- const known=new Set();collect(checked,known);collect(reference,known);collect(catalog?.relations,known);collect(catalog?.coverage,known);collect(catalog?.latestYear,known);
+ const known=new Set();collect(checked,known);collect(reference,known);collect(catalog?.relations,known);collect(catalog?.coverage,known);collect(catalog?.latestYear,known);collect(catalog?.owners?.filter(o=>o.current).length,known);collect(catalog?.owners?.length,known);
  for(let i=1;i<=Math.min(60,Math.max(...checked.map(r=>r.rows.length),1));i++)known.add(i);
  for(const n of numbers(answer))if(!known.has(n)&&![...known].some(v=>Math.abs(v-n)<1e-7)){errors.push('unsupported numerical value '+n);break;}
  if(COMPARE.test(answer))errors.push('unsupported causal or counterfactual claim');
@@ -44,7 +44,7 @@ function displayValue(r,row){
 }
 export function verifiedAnswer(results){
  const sections=results.filter(r=>r.rows?.length&&r.metric!=='reference').map(r=>{
-  const rows=r.rows.slice(0,['seasonRoster','titleGameLineup','defensiveHall'].includes(r.metric)?25:12),label=r.definition||'Verified records',head='**'+label+'**'+(r.period?' ('+r.period.join('–')+')':'')+':';
+  const rows=r.rows.slice(0,r.completeCohort||['seasonRoster','titleGameLineup','defensiveHall'].includes(r.metric)?25:12),label=r.definition||'Verified records',head='**'+label+'**'+(r.period?' ('+r.period.join('–')+')':'')+':';
   const lines=rows.map((x,i)=>{
    const name=x.owner&&x.player?x.player+' — '+x.owner:x.owner||x.player||x.position||x.champion||x.year||'Record';const who=x.year&&['player_year','owner_year'].includes(r.group)?x.year+' '+name:name;
    const val=displayValue(r,x);let extra='';
