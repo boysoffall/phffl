@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {premiumCall,reservationFor,actualCost,canReserve,MONTHLY_LIMIT,TOTAL_LIMIT,responseText} from './premium.mjs';
+const params={messages:[{role:'system',content:'Speak like a football analyst.'},{role:'user',content:'Who won?'}],max_tokens:1000};
+assert.equal(actualCost({input_tokens:2000,output_tokens:1000}),14000);
+assert.equal(actualCost({input_tokens:2000}),null);
+assert.equal(canReserve(MONTHLY_LIMIT-100,0,101),false);
+assert.equal(canReserve(0,TOTAL_LIMIT-100,101),false);
+assert.equal(canReserve(MONTHLY_LIMIT-100,0,100),true);
+assert.equal(canReserve(0,0,-1),false);
+const calls=[];const amounts=new Map();let i=0;
+const quota={reservePremium:async amount=>{const id=String(++i);amounts.set(id,amount);return id;},settlePremium:async(id,n)=>amounts.set(id,n)};
+const fetcher=async(url,opts)=>{calls.push(JSON.parse(opts.body));assert.equal(url,'https://api.openai.com/v1/responses');return Response.json({status:'completed',output:[{type:'reasoning'},{type:'message',content:[{type:'output_text',text:'Verified result!'}]}],usage:{input_tokens:1000,output_tokens:200}});};
+const ok=await premiumCall({key:'test-key',quota,params,timeout:2000,fetcher});assert.equal(ok.status,'ok');assert.equal(ok.response.response,'Verified result!');assert.equal(amounts.get('1'),4000);assert.equal(calls[0].store,false);assert.equal(calls[0].model,'gpt-6.2-sol');assert.equal(calls[0].max_output_tokens,reservationFor(params).output);
+const limited=await premiumCall({key:'test-key',quota:{reservePremium:async()=>null},params,timeout:2000,fetcher});assert.equal(limited.status,'budget');assert.equal(calls.length,1);
+const denied=await premiumCall({key:'test-key',quota,params,timeout:2000,fetcher:async()=>new Response('',{status:429})});assert.equal(denied.status,'http_429');assert.equal(amounts.get('2'),0);
+const unknown=await premiumCall({key:'test-key',quota,params,timeout:2000,fetcher:async()=>{throw Error('network');}});assert.equal(unknown.status,'unknown');assert.equal(amounts.get('3'),reservationFor(params).micros);
+const fail=await premiumCall({key:'test-key',quota,params,timeout:2000,fetcher:async()=>Response.json({status:'incomplete',usage:{input_tokens:100,output_tokens:50},output:[]})});assert.equal(fail.status,'incomplete');assert.equal(amounts.get('4'),700);
+assert.equal(responseText({output:[]}), '');console.log('Premium budget, reservations, usage settlement, 429 fallback, unknown charge protection, and Responses API format passed.');

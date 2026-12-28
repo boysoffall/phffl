@@ -42,5 +42,14 @@ try{
  answers.push('ALLOW','not valid JSON',JSON.stringify(correctHof),hofDraft);
  const repaired=await ask(hofQuestion);assert.equal((await repaired.json()).answer,hofDraft);
  assert.equal(answers.length,0);
+ // Premium writing/planning use the dedicated paid route; classifier is still free.
+ env.OPENAI_API_KEY='mock-secret';quota.reservePremium=async()=> 'mock-id';quota.settlePremium=async()=>{};
+ const realFetch=globalThis.fetch;try{
+ const paid=[JSON.stringify(correctHof),hofDraft];
+ globalThis.fetch=async()=>Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:paid.shift()}]}],usage:{input_tokens:1000,output_tokens:100}});
+ answers.push('ALLOW');const premium=await ask(hofQuestion);assert.equal((await premium.json()).answer,hofDraft);assert.equal(paid.length,0);
+ quota.reservePremium=async()=>null;answers.push('ALLOW',JSON.stringify(correctHof),hofDraft);const free=await ask(hofQuestion);assert.equal((await free.json()).answer,hofDraft);
+ assert.equal(answers.length,0);
+ }finally{globalThis.fetch=realFetch;delete env.OPENAI_API_KEY;}
  console.log('Production handler: normal 3-call path, NDJSON stages/result, legacy JSON, conditional review, computed fallback, plan correction, unsupported relations, invalid-plan repair and quota settlement passed.');
 }finally{unlinkSync(path);}
