@@ -126,6 +126,12 @@
 .draft-board>summary{cursor:pointer;padding:5px 3px;display:list-item}
 .draft-board>summary .mini{margin-left:10px}
 .draft-board .tablewrap{margin-top:12px}
+/* Keep long traded-pick receipts from widening rookie boards or triggering iOS text inflation. */
+.rookie-draft-board table{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.rookie-draft-board td:nth-child(3){min-width:150px;max-width:260px;white-space:normal}
+.rookie-draft-board td:nth-child(3)>.owner-link{font-size:inherit;white-space:normal}
+.rookie-draft-board td:nth-child(3) small{max-width:240px;margin-top:3px;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+.rookie-draft-board td:nth-child(3) small a{font-size:inherit;white-space:nowrap}
 .draft-grade{display:inline-block;white-space:nowrap;padding:4px 8px;background:#eee;border-radius:4px;font-weight:700;font-size:.82rem;color:#414550}
 .draft-good{background:#e2efe7;color:#22613e}.draft-bad{background:#f6e5e6;color:#8b2934}
 
