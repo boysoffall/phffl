@@ -78,7 +78,7 @@ The Trade Center and Tribunal landing pages present the same compact owner ledge
 
 ### Rookie Draft Room (staged)
 
-The 2015 and 2016 commissioner announcements supply 23 recovered rookie selections (2015 complete, 2016 pick 1.12 unconfirmed). These are archive-only: incomplete 2015/2016 lineups and the 2017 redraft prevent comparable draft grades. Documented partial scoring is shown separately and excluded from the grade benchmark and owner ledger scoring.
+The authenticated ESPN historical Draft Recap boards distinguish keepers from non-keeper entries. The 2015 commissioner announcement is corroborated by all 12 rookie/owner records; ESPN also confirms Jordan Howard as Taylor Malcom's 2016 selection, completing the known one-round 2016 class at 1.12. The 2011 (20), 2012 (18), and 2014 (12) non-keeper NFL rookies have verified ESPN owner associations but no verified original rookie pick order; their archived pick and round are null, and trade status is unknown. Veteran additions and keepers are excluded. The 2013 recap contains no identifiable rookie selections, though its separate expansion board is preserved. All 74 recovered pre-2017 rookie entries are archive-only: unknown order, incomplete lineup history and the 2017 redraft prevent comparable grades. Documented partial scoring is shown separately and excluded from grade benchmarks and owner ledger scoring.
 
 The 2018–2022 commissioner-maintained, offline rookie draft boards supply 118
 documented selections (two 2.12 slots were unfilled). The verified Sleeper
@@ -100,6 +100,8 @@ evidence; it retains the previous results if grading fails. No Drive
 connection or raw private document is published.
 
 ### Draft & roster archive
+
+The 2010 ESPN roster-entry board contains all 276 entries (23 platform rounds, 12 owners). Since the league began in 2005 and ESPN rounds can reflect roster entry, not the original draft, the board has a separate owner-filterable archive view and no startup/rookie grades or inferred original draft order. Only normalized player names, positions, owner identities and recorded ESPN row numbers are retained.
 
 The public draft archive adds the documented 2017 ESPN startup (228 picks),
 2026 Sleeper startup (252 picks), 2013 mini-draft (89 of

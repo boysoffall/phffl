@@ -24,13 +24,16 @@ def main():
    if r['player'] in ('N/A','-',''): continue
    name=SPELL.get(r['player'],r['player'])
    pos={'Marquise Brown':'WR','Dez Fitzpatrick':'WR','Eno Benjamin':'RB','Antonio Gibson':'RB'}.get(name,r['position'])
-   picks.append(dict(year=s['year'],pick=r['pick'],round=r['round'],owner=r.get('owner',TEAM.get(norm(r['team']))),team=r['team'].rstrip('*'),name=name,position=pos,source=s.get('source','PHFFL draft board'),viaTrade=r.get('viaTrade',r['team'].endswith('*'))))
-   if s.get('archiveOnly'): picks[-1].update(archiveOnly=True,sourceDate=s['sourceDate'])
+   picks.append(dict(year=s['year'],pick=r['pick'],round=r['round'],owner=r.get('owner',TEAM.get(norm(r['team']))),team=r['team'].rstrip('*'),name=name,position=pos,source=r.get('source',s.get('source','PHFFL draft board')),viaTrade=r.get('viaTrade',r['team'].endswith('*'))))
+   if s.get('archiveOnly'): picks[-1].update(archiveOnly=True,sourceDate=r.get('sourceDate',s['sourceDate']))
+   for key in ('orderUnknown','espnRound','espnSlot','sourceUrl'):
+    if key in r or key in s: picks[-1][key]=r.get(key,s.get(key))
  for y,season in evidence['seasons'].items():
   for d in season['drafts']:
    for p in d['picks']:
     picks.append(dict(year=int(y),pick=p['pick'],round=p['round'],owner=p['holder'],originalOwner=p['originalOwner'],team=None,name=p['name'],position=p['position'],source='Sleeper',viaTrade=p['holder']!=p['originalOwner'],sleeperId='s:'+p['playerId']))
- assert len({(r['year'],r['pick']) for r in picks})==len(picks)
+ assert len({(r['year'],r['pick']) if r['pick'] is not None else (r['year'],r['owner'],norm(r['name'])) for r in picks})==len(picks)
+ assert all(r['pick'] is not None or (r.get('archiveOnly') and r.get('orderUnknown')) for r in picks)
  # Annual average starting QB scoring is higher with six-point passing TDs.
  # Normalize all positions to league average RB/WR starting points in each year.
  scale={}; coverage={}
@@ -51,10 +54,12 @@ def main():
    nfl=hit[0].get('nfl',{}).get('id')
    if nfl: hit=[p for p in players if p.get('nfl',{}).get('id')==nfl]
    return hit
-  hit=[p for p in players if norm(p['name'])==norm(r['name']) and p.get('nfl',{}).get('rookieSeason') in (None,r['year'])]
+  hit=[p for p in players if norm(p['name'])==norm(r['name']) and (not r.get('orderUnknown') or p['position']==r['position']) and p.get('nfl',{}).get('rookieSeason') in (None,r['year'])]
   # Same-name records only merge where NFL identification agrees; otherwise leave unresolved.
   ids={p.get('nfl',{}).get('id') for p in hit if p.get('nfl',{}).get('id')}
-  if len(ids)>1: raise ValueError('Ambiguous player identity '+r['name'])
+  if len(ids)>1:
+   if r.get('orderUnknown'): return []
+   raise ValueError('Ambiguous player identity '+r['name'])
   return hit
  for r in picks:
   hits=resolve(r); y=r['year']; pos=r['position']
@@ -88,11 +93,11 @@ def main():
   r['expected']=round(statistics.median(peers),2)
   r['grade']='No starts' if r['starts']==0 else 'Steal' if r['score']>=85 else 'Hit' if r['score']>=65 else 'Solid' if r['score']>=40 else 'Miss'
  for r in picks:
-  later=[x for x in picks if x['year']==r['year'] and x['pick']>r['pick'] and x['complete']]
+  later=[x for x in picks if r['complete'] and x['complete'] and x['year']==r['year'] and x['pick'] is not None and r['pick'] is not None and x['pick']>r['pick']]
   if r['complete'] and later:
    best=max(later,key=lambda x:x['value'])
    if best['value']>r['value']:
     r['laterValue']={'name':best['name'],'pick':best['pick'],'points':best['points'],'value':best['value']}
- output={'status':'verified','through':through,'picks':sorted(picks,key=lambda r:(r['year'],r['pick'])),'coverage':[{'year':y,'picks':sum(r['year']==y for r in picks),'source':next(r['source'] for r in picks if r['year']==y)} for y in sorted({r['year'] for r in picks})]}
+ output={'status':'verified','through':through,'picks':sorted(picks,key=lambda r:(r['year'],r['pick'] if r['pick'] is not None else 999,r['name'])),'coverage':[{'year':y,'picks':sum(r['year']==y for r in picks),'source':next(r['source'] for r in picks if r['year']==y)} for y in sorted({r['year'] for r in picks})]}
  print(json.dumps(output,separators=(',',':')))
 if __name__=='__main__':main()
