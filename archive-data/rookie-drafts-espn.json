@@ -256,8 +256,8 @@
     "sourceUrl": "https://fantasy.espn.com/football/league/draftrecap?leagueId=284043&seasonId=2012",
     "rows": [
       {
-        "round": null,
-        "pick": null,
+        "round": 1,
+        "pick": 1,
         "owner": "Isaac Short",
         "team": "Isaac Short",
         "player": "Trent Richardson",
@@ -265,11 +265,13 @@
         "viaTrade": null,
         "espnRound": 21,
         "espnSlot": 1,
-        "orderUnknown": true
+        "orderReconstructed": true,
+        "source": "Commissioner announced order + ESPN snake draft recap",
+        "sourceDate": "2012-08-02"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 1,
+        "pick": 2,
         "owner": "Nick Madsen",
         "team": "Nick Madsen",
         "player": "Doug Martin",
@@ -277,11 +279,13 @@
         "viaTrade": null,
         "espnRound": 21,
         "espnSlot": 2,
-        "orderUnknown": true
+        "orderReconstructed": true,
+        "source": "Commissioner announced order + ESPN snake draft recap",
+        "sourceDate": "2012-08-02"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 1,
+        "pick": 4,
         "owner": "Taylor Conlon",
         "team": "Taylor Conlon",
         "player": "Andrew Luck",
@@ -289,11 +293,13 @@
         "viaTrade": null,
         "espnRound": 21,
         "espnSlot": 4,
-        "orderUnknown": true
+        "orderReconstructed": true,
+        "source": "Commissioner announced order + ESPN snake draft recap",
+        "sourceDate": "2012-08-02"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 1,
+        "pick": 5,
         "owner": "Nick Nielsen",
         "team": "Nick Nielsen",
         "player": "David Wilson",
@@ -301,11 +307,13 @@
         "viaTrade": null,
         "espnRound": 21,
         "espnSlot": 5,
-        "orderUnknown": true
+        "orderReconstructed": true,
+        "source": "Commissioner announced order + ESPN snake draft recap",
+        "sourceDate": "2012-08-02"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 1,
+        "pick": 6,
         "owner": "John Stoebe",
         "team": "John Stoebe",
         "player": "Robert Griffin III",
@@ -313,11 +321,13 @@
         "viaTrade": null,
         "espnRound": 21,
         "espnSlot": 6,
-        "orderUnknown": true
+        "orderReconstructed": true,
+        "source": "Commissioner announced order + ESPN snake draft recap",
+        "sourceDate": "2012-08-02"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 1,
+        "pick": 8,
         "owner": "Chad Thompson",
         "team": "Chad Thompson",
         "player": "Justin Blackmon",
@@ -325,11 +335,13 @@
         "viaTrade": null,
         "espnRound": 21,
         "espnSlot": 8,
-        "orderUnknown": true
+        "orderReconstructed": true,
+        "source": "Commissioner announced order + ESPN snake draft recap",
+        "sourceDate": "2012-08-02"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 1,
+        "pick": 9,
         "owner": "Taylor Malcom",
         "team": "Taylor Malcom",
         "player": "Michael Floyd",
@@ -337,11 +349,13 @@
         "viaTrade": null,
         "espnRound": 21,
         "espnSlot": 9,
-        "orderUnknown": true
+        "orderReconstructed": true,
+        "source": "Commissioner announced order + ESPN snake draft recap",
+        "sourceDate": "2012-08-02"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 1,
+        "pick": 11,
         "owner": "Matt Berte",
         "team": "Matt Berte",
         "player": "Alshon Jeffery",
@@ -349,11 +363,13 @@
         "viaTrade": null,
         "espnRound": 21,
         "espnSlot": 11,
-        "orderUnknown": true
+        "orderReconstructed": true,
+        "source": "Commissioner announced order + ESPN snake draft recap",
+        "sourceDate": "2012-08-02"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 2,
+        "pick": 13,
         "owner": "Alex Vitzthum",
         "team": "Alex Vitzthum",
         "player": "Rueben Randle",
@@ -361,11 +377,13 @@
         "viaTrade": null,
         "espnRound": 22,
         "espnSlot": 1,
-        "orderUnknown": true
+        "orderReconstructed": true,
+        "source": "Commissioner announced order + ESPN snake draft recap",
+        "sourceDate": "2012-08-02"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 2,
+        "pick": 14,
         "owner": "Matt Berte",
         "team": "Matt Berte",
         "player": "Kendall Wright",
@@ -373,11 +391,13 @@
         "viaTrade": null,
         "espnRound": 22,
         "espnSlot": 2,
-        "orderUnknown": true
+        "orderReconstructed": true,
+        "source": "Commissioner announced order + ESPN snake draft recap",
+        "sourceDate": "2012-08-02"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 2,
+        "pick": 16,
         "owner": "Taylor Malcom",
         "team": "Taylor Malcom",
         "player": "Stephen Hill",
@@ -385,11 +405,13 @@
         "viaTrade": null,
         "espnRound": 22,
         "espnSlot": 4,
-        "orderUnknown": true
+        "orderReconstructed": true,
+        "source": "Commissioner announced order + ESPN snake draft recap",
+        "sourceDate": "2012-08-02"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 2,
+        "pick": 21,
         "owner": "Taylor Conlon",
         "team": "Taylor Conlon",
         "player": "Coby Fleener",
@@ -397,11 +419,13 @@
         "viaTrade": null,
         "espnRound": 22,
         "espnSlot": 9,
-        "orderUnknown": true
+        "orderReconstructed": true,
+        "source": "Commissioner announced order + ESPN snake draft recap",
+        "sourceDate": "2012-08-02"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 2,
+        "pick": 22,
         "owner": "Jon Stover",
         "team": "Jon Stover",
         "player": "Brian Quick",
@@ -409,11 +433,13 @@
         "viaTrade": null,
         "espnRound": 22,
         "espnSlot": 10,
-        "orderUnknown": true
+        "orderReconstructed": true,
+        "source": "Commissioner announced order + ESPN snake draft recap",
+        "sourceDate": "2012-08-02"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 2,
+        "pick": 24,
         "owner": "Isaac Short",
         "team": "Isaac Short",
         "player": "Ronnie Hillman",
@@ -421,11 +447,13 @@
         "viaTrade": null,
         "espnRound": 22,
         "espnSlot": 12,
-        "orderUnknown": true
+        "orderReconstructed": true,
+        "source": "Commissioner announced order + ESPN snake draft recap",
+        "sourceDate": "2012-08-02"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 3,
+        "pick": 25,
         "owner": "Isaac Short",
         "team": "Isaac Short",
         "player": "Lamar Miller",
@@ -433,11 +461,13 @@
         "viaTrade": null,
         "espnRound": 23,
         "espnSlot": 1,
-        "orderUnknown": true
+        "orderReconstructed": true,
+        "source": "Commissioner announced order + ESPN snake draft recap",
+        "sourceDate": "2012-08-02"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 3,
+        "pick": 27,
         "owner": "Jon Stover",
         "team": "Jon Stover",
         "player": "LaMichael James",
@@ -445,11 +475,13 @@
         "viaTrade": null,
         "espnRound": 23,
         "espnSlot": 3,
-        "orderUnknown": true
+        "orderReconstructed": true,
+        "source": "Commissioner announced order + ESPN snake draft recap",
+        "sourceDate": "2012-08-02"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 3,
+        "pick": 28,
         "owner": "Taylor Conlon",
         "team": "Taylor Conlon",
         "player": "Isaiah Pead",
@@ -457,11 +489,13 @@
         "viaTrade": null,
         "espnRound": 23,
         "espnSlot": 4,
-        "orderUnknown": true
+        "orderReconstructed": true,
+        "source": "Commissioner announced order + ESPN snake draft recap",
+        "sourceDate": "2012-08-02"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 3,
+        "pick": 33,
         "owner": "Taylor Malcom",
         "team": "Taylor Malcom",
         "player": "Robert Turbin",
@@ -469,7 +503,26 @@
         "viaTrade": null,
         "espnRound": 23,
         "espnSlot": 9,
-        "orderUnknown": true
+        "orderReconstructed": true,
+        "source": "Commissioner announced order + ESPN snake draft recap",
+        "sourceDate": "2012-08-02"
+      }
+    ]
+  },
+  {
+    "year": 2013,
+    "source": "Commissioner pick announcement",
+    "sourceDate": "2013-08-18",
+    "archiveOnly": true,
+    "rows": [
+      {
+        "pick": 1,
+        "round": 1,
+        "owner": "Joe Stat",
+        "team": "Joe Stat",
+        "player": "Montee Ball",
+        "position": "RB",
+        "viaTrade": null
       }
     ]
   },
@@ -541,8 +594,8 @@
         "orderUnknown": true
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 1,
+        "pick": 1,
         "owner": "Quin Pelz",
         "team": "Quin Pelz",
         "player": "Sammy Watkins",
@@ -550,7 +603,8 @@
         "viaTrade": null,
         "espnRound": 18,
         "espnSlot": 1,
-        "orderUnknown": true
+        "source": "Commissioner pick announcement + ESPN recap",
+        "sourceDate": "2014-08-24"
       },
       {
         "round": null,

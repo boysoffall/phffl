@@ -26,7 +26,7 @@ def main():
    pos={'Marquise Brown':'WR','Dez Fitzpatrick':'WR','Eno Benjamin':'RB','Antonio Gibson':'RB'}.get(name,r['position'])
    picks.append(dict(year=s['year'],pick=r['pick'],round=r['round'],owner=r.get('owner',TEAM.get(norm(r['team']))),team=r['team'].rstrip('*'),name=name,position=pos,source=r.get('source',s.get('source','PHFFL draft board')),viaTrade=r.get('viaTrade',r['team'].endswith('*'))))
    if s.get('archiveOnly'): picks[-1].update(archiveOnly=True,sourceDate=r.get('sourceDate',s['sourceDate']))
-   for key in ('orderUnknown','espnRound','espnSlot','sourceUrl'):
+   for key in ('orderUnknown','orderReconstructed','espnRound','espnSlot','sourceUrl'):
     if key in r or key in s: picks[-1][key]=r.get(key,s.get(key))
  for y,season in evidence['seasons'].items():
   for d in season['drafts']:
