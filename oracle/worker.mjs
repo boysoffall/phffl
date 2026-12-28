@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { buildEvidence, obviousOffTopic, followUpContext } from './evidence.mjs';
 import { PLANNER, describe, parsePlan, groundPeriod, executePlan, metricLabel } from './analyst.mjs';
 import { draftProblems, verifiedAnswer } from './answer-guard.mjs';
-import { ownerIntent, ownerPlan, directoryFor, rosterAnswer, requestedOwners, missingOwners, profileFallback, safeDirectoryQuestion, ownerRefs, profileAnswerProblems } from './owner-context.mjs';
+import { ownerIntent, ownerPlan, directoryFor, rosterAnswer, requestedOwners, missingOwners, profileFallback, safeDirectoryQuestion, ownerRefs, profileAnswerProblems, CREATIVE_OWNER_SYSTEM, creativeOwnerInput, parseCreativeOwners, renderCreativeOwners } from './owner-context.mjs';
 import { contextPlan, directContextAnswer, safeContextQuestion, verifiedPlayerSeasonAnswer, verifiedLeagueBanter, teamSeasonRefs } from './football-context.mjs';
 import { parseHistory, compactMemory } from './memory.mjs';
 import { SECTIONS, recordQuestion, recordSection, prune } from './telemetry.mjs';
@@ -44,7 +44,7 @@ export class ArchiveEvidence extends DurableObject {
 
 }
 async function handleRequest(request,env,ctx,metric,progress=()=>{}){const u=new URL(request.url),origin=request.headers.get('Origin'),allowed=ORIGINS.has(origin)?origin:null;
- if(u.pathname==='/health'&&request.method==='GET')return reply({service:'The Commissioner’s Assistant',ok:true,model:MODEL,analystVersion:12,reasoning:'context-aware football analysis, verified season-level records, conversational voice and live progress',siteDailyLimit:DAILY_LIMIT,siteDailyNeuronBudget:NEURON_BUDGET,visitorDailyLimit:VISITOR_LIMIT},200,allowed);
+ if(u.pathname==='/health'&&request.method==='GET')return reply({service:'The Commissioner’s Assistant',ok:true,model:MODEL,analystVersion:13,reasoning:'context-aware football analysis, verified season-level records, conversational voice and live progress',siteDailyLimit:DAILY_LIMIT,siteDailyNeuronBudget:NEURON_BUDGET,visitorDailyLimit:VISITOR_LIMIT},200,allowed);
  if(u.pathname!=='/ask')return reply({error:'Not found.'},404,allowed);
  if(!allowed)return reply({error:'Ask the Commissioner’s Assistant from the PHFFL website.'},403);
  if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':allowed,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Access-Control-Max-Age':'86400','Vary':'Origin'}});
@@ -105,6 +105,23 @@ async function handleRequest(request,env,ctx,metric,progress=()=>{}){const u=new
    return reply({answer:"I couldn't verify that exact comparison from the matching records. That does not mean the underlying player or owner records are missing."+(reason?" "+reason:"")+" Try a narrower comparison or a different definition of the statistic.",sources:evidence.sources,asOf:evidence.asOf,remaining:quota.remaining},200,allowed);
   }
   const direct=rosterAnswer(q,evidence.results)||directContextAnswer(q,evidence.plan,evidence.results)||((contextual&&contextual.intent==='rank'&&contextual.queries.every(k=>k.metric==='playerPoints'&&k.group==='player_year')&&!/\b(?:top\s+\d+|top\s+(?:five|ten|three)|list|rank|leaders|seasons)\b/i.test(q))||classifierUnavailable?verifiedPlayerSeasonAnswer(evidence.results):'');if(direct){progress('finishing');return reply({answer:direct,sources:evidence.sources,asOf:evidence.asOf,remaining:quota.remaining},200,allowed);}
+  // Large subjective owner assignments are generated as compact indexed opinions.
+  // Names and stats are rendered from verified evidence; repair only missing entries.
+  const creativeRows=ownerRequest.profiles?evidence.results.find(r=>r.metric==='ownerProfiles')?.rows:null;
+  if(creativeRows?.length>=4){
+   const rows=creativeRows.map((row,i)=>({...row,creativeId:i+1})),analogy=ownerRequest.analogy;
+   stage='generation';progress('writing');
+   const first=await runBounded(CLASSIFIER,{messages:[{role:'system',content:CREATIVE_OWNER_SYSTEM},{role:'user',content:creativeOwnerInput(rows,q,analogy)}],max_completion_tokens:1400,temperature:0.8,chat_template_kwargs:{enable_thinking:false}},12000);
+   const choices=parseCreativeOwners(modelText(first),rows,analogy);
+   const missing=rows.filter(row=>!choices.has(row.creativeId));
+   if(missing.length&&deadline-Date.now()>6500){
+    stage='answer_review';progress('rechecking');
+    const retry=await runBounded(MODEL,{messages:[{role:'system',content:CREATIVE_OWNER_SYSTEM},{role:'user',content:creativeOwnerInput(missing,q,analogy)}],max_tokens:1500,reasoning_effort:'low',temperature:0.7},14000);
+    for(const [id,choice] of parseCreativeOwners(modelText(retry),missing,analogy))choices.set(id,choice);
+   }
+   const answer=choices.size?renderCreativeOwners(rows,choices,analogy):profileFallback(evidence.results);
+   progress('finishing');return reply({answer:answer.slice(0,5200),sources:evidence.sources,asOf:evidence.asOf,remaining:quota.remaining},200,allowed);
+  }
   const fullList=r=>['roster','champions','seasonRoster','titleGameLineup','defensiveHall','ownerProfiles'].includes(r.metric)||(ownerRequest.complete&&r.group==='owner');
   const results=evidence.results.map(r=>({...r,...(ownerRequest.complete&&r.group==='owner'?{completeCohort:true}:{}),rows:r.rows.length>12&&!fullList(r)?r.rows.slice(0,12):r.rows}));
   // Keep evidence within the free-day reservation. Include only whole records, never truncated JSON.

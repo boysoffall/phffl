@@ -39,14 +39,14 @@ try{
  const archive={catalog:async()=>catalog,analyze:async(raw,q)=>{const parsed=parsePlan(raw,D);if(!parsed)return {invalid:true};const plan=groundPeriod(parsed,q,D),results=executePlan(plan,D,P,H);return {plan,results,reference:'',sources:[],asOf:D.asOf};}};
  const env={QUOTA:{getByName:()=>quota},ARCHIVE:{getByName:()=>archive},AI:{run:async(model,args)=>{calls.push(args);const content=answers.shift();assert.notEqual(content,undefined,'unexpected inference');return {choices:[{message:{content}}],usage:{neurons:20}};}}};
  const request=async(question,history=[])=>{const r=await worker.fetch(new Request('https://example.test/ask',{method:'POST',headers:{Origin:'https://phffl.com','Content-Type':'application/json','CF-Connecting-IP':'192.0.2.1'},body:JSON.stringify({question,history})}),env,{waitUntil(){}});assert.equal(r.status,200);return r.json();};
- const eight=current.slice(0,8).map(n=>'- '+n+' — Kansas City Chiefs; a subjective football analogy.').join('\n');
- const full=current.map(n=>'- '+n+' — Kansas City Chiefs; a subjective football analogy.').join('\n');
- answers.push('ALLOW',eight,full);
- const fixed=await request(liveQuestion);assert.equal(missingOwners(fixed.answer,current).length,0);assert.equal(calls.length,3);
- const writer=JSON.parse(calls[1].messages[1].content);assert.equal(writer.leagueDirectory.length,12);assert.equal(writer.requiredOwners.length,12);assert.equal(writer.results[0].rows.length,12);assert.ok(writer.results[0].rows.every(x=>x.latest&&x.recent));
- const review=JSON.parse(calls[2].messages[1].content);assert.ok(review.issues.some(x=>x.includes('omitted required owners')));
+ const eight=current.slice(0,8).map((n,i)=>(i+1)+' | Kansas City Chiefs | A proven team with a strong record and plenty of league history.').join('\n');
+ const rest=current.slice(8).map((n,i)=>(i+9)+' | Green Bay Packers | A proven team with a strong record and plenty of league history.').join('\n');
+ answers.push('ALLOW',eight,rest);
+ const fixed=await request(liveQuestion);assert.equal(missingOwners(fixed.answer,current).length,0);assert.doesNotMatch(fixed.answer,/could make/);assert.equal(calls.length,3);
+ const writer=JSON.parse(calls[1].messages[1].content);assert.equal(writer.owners.length,12);assert.ok(writer.owners.every(x=>x.latest&&x.recent));
+ const review=JSON.parse(calls[2].messages[1].content);assert.deepEqual(review.owners.map(x=>x.id),[9,10,11,12]);
  answers.push('ALLOW');const roster=await request('Who are the active owners',[{question:liveQuestion,answer:fixed.answer}]);assert.equal(missingOwners(roster.answer,current).length,0);assert.equal(calls.length,4);
- answers.push('ALLOW',eight,'OK');const fallback=await request(liveQuestion);assert.match(fallback.answer,/couldn’t produce a reliable complete set of comparisons/);assert.equal(missingOwners(fallback.answer,current).length,0);
+ answers.push('ALLOW',eight,'OK');const fallback=await request(liveQuestion);assert.match(fallback.answer,/8 of 12 reliable comparisons/);assert.equal(missingOwners(fallback.answer,current).length,0);
  answers.push('');const direct=await request('Who are the active owners');assert.match(direct.answer,/12 active PHFFL owners/);assert.equal(answers.length,0);
  console.log('Worker integration: complete writer evidence, missing-owner repair, honest fallback, live-question follow-up and classifier recovery passed.');
 }finally{unlinkSync(path);}
