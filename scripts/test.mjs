@@ -414,8 +414,12 @@ assert.equal(draftHistory.pickMovements.length,42);
 assert.equal(draftHistory.historicalAwards.length,7);
 assert.equal(draftHistory.howlerResults.length,3);
 const recovered=draftHistory.rookieSnapshot.picks.filter(p=>p.archiveOnly);
-assert.equal(recovered.length,75);
-assert.equal(recovered.filter(p=>p.orderUnknown).length,31);
+assert.equal(recovered.length,86);
+assert.equal(recovered.filter(p=>p.orderUnknown).length,20);
+for(const year of [2013,2014]){const rows=recovered.filter(p=>p.year===year);assert.equal(rows.length,12);assert.deepEqual(rows.map(p=>p.pick).sort((a,b)=>a-b),Array.from({length:12},(_,i)=>i+1));assert.ok(rows.every(p=>p.round===1&&!p.orderUnknown));}
+assert.equal(recovered.find(p=>p.year===2013&&p.pick===6).name,'Giovani Bernard');
+assert.equal(recovered.find(p=>p.year===2013&&p.pick===10).name,'Keenan Allen');
+assert.equal(recovered.find(p=>p.year===2014&&p.pick===10).name,'Davante Adams');
 assert.equal(recovered.filter(p=>p.orderReconstructed).length,18);
 assert.equal(recovered.find(p=>p.year===2012&&p.pick===4).name,'Andrew Luck');
 assert.equal(recovered.find(p=>p.year===2012&&p.pick===21).name,'Coby Fleener');
@@ -423,7 +427,7 @@ assert.equal(recovered.find(p=>p.year===2013&&p.pick===1).name,'Montee Ball');
 assert.equal(recovered.find(p=>p.year===2014&&p.pick===1).name,'Sammy Watkins');
 assert.deepEqual(draftHistory.announcedRookieOrders.map(x=>x.year),[2011,2012,2013,2014]);
 assert.ok(draftHistory.announcedRookieOrders.every(x=>x.slots.length===12&&new Set(x.slots.map(s=>s.slot)).size===12));
-for(const [year,n] of [[2011,20],[2014,11]])assert.equal(recovered.filter(p=>p.year===year&&p.pick===null&&p.round===null&&p.viaTrade===null).length,n);
+for(const [year,n] of [[2011,20]])assert.equal(recovered.filter(p=>p.year===year&&p.pick===null&&p.round===null&&p.viaTrade===null).length,n);
 assert.equal(recovered.find(p=>p.year===2016&&p.pick===12).name,'Jordan Howard');
 assert.equal(recovered.find(p=>p.year===2016&&p.pick===12).owner,'Taylor Malcom');
 assert.ok(!Object.hasOwn(draftHistory,"espnRosterBoard"));
@@ -439,9 +443,10 @@ assert.ok(recovered.every(p=>!p.complete&&p.score===null&&p.grade==="Archive onl
 assert.equal(recovered.find(p=>p.year===2016&&p.pick===7).name,"Derrick Henry");
 assert.equal(recovered.find(p=>p.year===2016&&p.pick===4).owner,"Daniel Laughridge");
 if(playerData.rookieDraft?.picks?.some(p=>p.archiveOnly)){
- const live=playerData.rookieDraft.picks.filter(p=>p.archiveOnly);assert.ok([23,74,75].includes(live.length)); // Prior verified snapshot may be loaded before refresh.
+ const live=playerData.rookieDraft.picks.filter(p=>p.archiveOnly);assert.ok([23,74,75,86].includes(live.length)); // Prior verified snapshot may be loaded before refresh.
  if(live.length===74){assert.equal(live.filter(p=>p.orderUnknown&&p.pick===null&&!p.complete&&p.score===null).length,50);assert.equal(live.find(p=>p.year===2016&&p.pick===12).name,"Jordan Howard");}
  if(live.length===75){assert.equal(live.filter(p=>p.orderUnknown&&p.pick===null&&!p.complete&&p.score===null).length,31);assert.equal(live.filter(p=>p.orderReconstructed&&!p.complete).length,18);assert.equal(live.find(p=>p.year===2013&&p.pick===1).name,"Montee Ball");assert.equal(live.find(p=>p.year===2014&&p.pick===1).name,"Sammy Watkins");}
+ if(live.length===86){assert.equal(live.filter(p=>p.orderUnknown&&p.pick===null&&!p.complete&&p.score===null).length,20);assert.equal(live.filter(p=>p.orderReconstructed&&!p.complete).length,18);assert.equal(live.filter(p=>p.year===2013).length,12);assert.equal(live.filter(p=>p.year===2014).length,12);assert.equal(live.find(p=>p.year===2014&&p.pick===10).name,"Davante Adams");}
 }
 assert.equal(draftHistory.boards.find(b=>b.year===2014).picks.filter(p=>p.position==="Pick right").length,2);
 assert.equal(draftHistory.rookieSnapshot.picks.length>=190,true);
@@ -471,9 +476,9 @@ assert.ok(built.includes("2011 announced draft order"));
 vm.runInContext("state.draftYear='2012';state.draftOwner='Taylor Conlon'",ctx);
 built=vm.runInContext("draftRoom()",ctx);assert.ok(built.includes("Andrew Luck")&&built.includes("1.04")&&built.includes("2.09")&&built.includes("Reconstructed")&&built.includes("2012 announced draft order"));
 vm.runInContext("state.draftYear='2013';state.draftOwner='all'",ctx);
-built=vm.runInContext("draftRoom()",ctx);assert.ok(built.includes("Montee Ball")&&built.includes("1.01")&&built.includes("2013 announced draft order"));
+built=vm.runInContext("draftRoom()",ctx);assert.ok(built.includes("Montee Ball")&&built.includes("1.01")&&built.includes("Giovani Bernard")&&built.includes("1.06")&&built.includes("Keenan Allen")&&built.includes("1.12")&&built.includes("12 selections")&&!built.includes("2013 announced draft order"));
 vm.runInContext("state.draftYear='2014'",ctx);
-built=vm.runInContext("draftRoom()",ctx);assert.ok(built.includes("Sammy Watkins")&&built.includes("1.01")&&built.includes("2014 announced draft order")&&built.includes("Unknown"));
+built=vm.runInContext("draftRoom()",ctx);assert.ok(built.includes("Sammy Watkins")&&built.includes("1.01")&&built.includes("Davante Adams")&&built.includes("1.10")&&built.includes("1.12")&&built.includes("12 selections")&&!built.includes("2014 announced draft order"));
 vm.runInContext("state.draftTab='startup';state.draftYear='all';state.draftOwner='all'",ctx);
 built=vm.runInContext("draftRoom()",ctx);assert.ok(!built.includes("2010 ESPN")&&built.includes("Chapter II startup draft")&&built.includes("Chapter III startup draft"));
 vm.runInContext("state.draftTab='rookie';state.draftOwner='all';state.draftYear='all'",ctx);

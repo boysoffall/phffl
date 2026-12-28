@@ -522,7 +522,118 @@
         "team": "Joe Stat",
         "player": "Montee Ball",
         "position": "RB",
-        "viaTrade": null
+        "viaTrade": null,
+        "sourceDate": "2013-08-18"
+      },
+      {
+        "pick": 2,
+        "round": 1,
+        "owner": "Daniel Laughridge",
+        "team": "Daniel Laughridge",
+        "player": "Tavon Austin",
+        "position": "WR",
+        "viaTrade": null,
+        "sourceDate": "2013-08-18"
+      },
+      {
+        "pick": 3,
+        "round": 1,
+        "owner": "Quin Pelz",
+        "team": "Quin Pelz",
+        "player": "Eddie Lacy",
+        "position": "RB",
+        "viaTrade": null,
+        "sourceDate": "2013-08-18"
+      },
+      {
+        "pick": 4,
+        "round": 1,
+        "owner": "Sam Harvey",
+        "team": "Sam Harvey",
+        "player": "DeAndre Hopkins",
+        "position": "WR",
+        "viaTrade": null,
+        "sourceDate": "2013-08-19"
+      },
+      {
+        "pick": 5,
+        "round": 1,
+        "owner": "Jon Stover",
+        "team": "Jon Stover",
+        "player": "Le'Veon Bell",
+        "position": "RB",
+        "viaTrade": null,
+        "sourceDate": "2013-08-19"
+      },
+      {
+        "pick": 6,
+        "round": 1,
+        "owner": "Ben Nielsen",
+        "team": "Ben Nielsen",
+        "player": "Giovani Bernard",
+        "position": "RB",
+        "viaTrade": null,
+        "sourceDate": "2013-08-19"
+      },
+      {
+        "pick": 7,
+        "round": 1,
+        "owner": "Taylor Conlon",
+        "team": "Taylor Conlon",
+        "player": "Cordarrelle Patterson",
+        "position": "WR",
+        "viaTrade": null,
+        "sourceDate": "2013-08-19"
+      },
+      {
+        "pick": 8,
+        "round": 1,
+        "owner": "Isaac Short",
+        "team": "Isaac Short",
+        "player": "Johnathan Franklin",
+        "position": "RB",
+        "viaTrade": null,
+        "sourceDate": "2013-08-20"
+      },
+      {
+        "pick": 9,
+        "round": 1,
+        "owner": "Chad Thompson",
+        "team": "Chad Thompson",
+        "player": "Robert Woods",
+        "position": "WR",
+        "viaTrade": null,
+        "sourceDate": "2013-08-20"
+      },
+      {
+        "pick": 10,
+        "round": 1,
+        "owner": "Alex Vitzthum",
+        "team": "Alex Vitzthum",
+        "player": "Keenan Allen",
+        "position": "WR",
+        "viaTrade": null,
+        "sourceDate": "2013-08-20"
+      },
+      {
+        "pick": 11,
+        "round": 1,
+        "owner": "Tom Beenken",
+        "team": "Tom Beenken",
+        "player": "Aaron Dobson",
+        "position": "WR",
+        "viaTrade": null,
+        "sourceDate": "2013-08-20"
+      },
+      {
+        "pick": 12,
+        "round": 1,
+        "owner": "Taylor Malcom",
+        "team": "Taylor Malcom",
+        "player": "Kenbrell Thompkins",
+        "position": "WR",
+        "viaTrade": null,
+        "sourceDate": "2013-08-20"
       }
     ]
   },
@@ -533,66 +644,6 @@
     "sourceDate": "2026-12-28",
     "sourceUrl": "https://fantasy.espn.com/football/league/draftrecap?leagueId=284043&seasonId=2014",
     "rows": [
-      {
-        "round": null,
-        "pick": null,
-        "owner": "Tom Beenken",
-        "team": "Tom Beenken",
-        "player": "Mike Evans",
-        "position": "WR",
-        "viaTrade": null,
-        "espnRound": 1,
-        "espnSlot": 2,
-        "orderUnknown": true
-      },
-      {
-        "round": null,
-        "pick": null,
-        "owner": "Jake Meyer",
-        "team": "Jake Meyer",
-        "player": "Brandin Cooks",
-        "position": "WR",
-        "viaTrade": null,
-        "espnRound": 1,
-        "espnSlot": 3,
-        "orderUnknown": true
-      },
-      {
-        "round": null,
-        "pick": null,
-        "owner": "Sam Harvey",
-        "team": "Sam Harvey",
-        "player": "Andre Williams",
-        "position": "RB",
-        "viaTrade": null,
-        "espnRound": 1,
-        "espnSlot": 7,
-        "orderUnknown": true
-      },
-      {
-        "round": null,
-        "pick": null,
-        "owner": "Daniel Laughridge",
-        "team": "Daniel Laughridge",
-        "player": "Kelvin Benjamin",
-        "position": "WR",
-        "viaTrade": null,
-        "espnRound": 15,
-        "espnSlot": 10,
-        "orderUnknown": true
-      },
-      {
-        "round": null,
-        "pick": null,
-        "owner": "Ben Nielsen",
-        "team": "Ben Nielsen",
-        "player": "Jeremy Hill",
-        "position": "RB",
-        "viaTrade": null,
-        "espnRound": 17,
-        "espnSlot": 12,
-        "orderUnknown": true
-      },
       {
         "round": 1,
         "pick": 1,
@@ -607,20 +658,47 @@
         "sourceDate": "2014-08-24"
       },
       {
-        "round": null,
-        "pick": null,
-        "owner": "Nic Lauterbach",
-        "team": "Nic Lauterbach",
-        "player": "Davante Adams",
+        "round": 1,
+        "pick": 2,
+        "owner": "Tom Beenken",
+        "team": "Tom Beenken",
+        "player": "Mike Evans",
         "position": "WR",
         "viaTrade": null,
-        "espnRound": 18,
-        "espnSlot": 4,
-        "orderUnknown": true
+        "espnRound": 1,
+        "espnSlot": 2,
+        "source": "Commissioner pick announcement + ESPN recap",
+        "sourceDate": "2014-08-24"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 1,
+        "pick": 3,
+        "owner": "Jake Meyer",
+        "team": "Jake Meyer",
+        "player": "Brandin Cooks",
+        "position": "WR",
+        "viaTrade": null,
+        "espnRound": 1,
+        "espnSlot": 3,
+        "source": "Commissioner pick announcement + ESPN recap",
+        "sourceDate": "2014-08-24"
+      },
+      {
+        "round": 1,
+        "pick": 4,
+        "owner": "Daniel Laughridge",
+        "team": "Daniel Laughridge",
+        "player": "Kelvin Benjamin",
+        "position": "WR",
+        "viaTrade": null,
+        "espnRound": 15,
+        "espnSlot": 10,
+        "source": "Commissioner pick announcement + ESPN recap",
+        "sourceDate": "2014-08-24"
+      },
+      {
+        "round": 1,
+        "pick": 5,
         "owner": "Nathan Pierce",
         "team": "Nathan Pierce",
         "player": "Carlos Hyde",
@@ -628,11 +706,12 @@
         "viaTrade": null,
         "espnRound": 18,
         "espnSlot": 5,
-        "orderUnknown": true
+        "source": "Commissioner pick announcement + ESPN recap",
+        "sourceDate": "2014-08-24"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 1,
+        "pick": 6,
         "owner": "Chad Thompson",
         "team": "Chad Thompson",
         "player": "Bishop Sankey",
@@ -640,11 +719,25 @@
         "viaTrade": null,
         "espnRound": 18,
         "espnSlot": 6,
-        "orderUnknown": true
+        "source": "Commissioner pick announcement + ESPN recap",
+        "sourceDate": "2014-08-24"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 1,
+        "pick": 7,
+        "owner": "Sam Harvey",
+        "team": "Sam Harvey",
+        "player": "Andre Williams",
+        "position": "RB",
+        "viaTrade": null,
+        "espnRound": 1,
+        "espnSlot": 7,
+        "source": "Commissioner pick announcement + ESPN recap",
+        "sourceDate": "2014-08-24"
+      },
+      {
+        "round": 1,
+        "pick": 8,
         "owner": "Alex Vitzthum",
         "team": "Alex Vitzthum",
         "player": "Jordan Matthews",
@@ -652,11 +745,12 @@
         "viaTrade": null,
         "espnRound": 18,
         "espnSlot": 8,
-        "orderUnknown": true
+        "source": "Commissioner pick announcement + ESPN recap",
+        "sourceDate": "2014-08-24"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 1,
+        "pick": 9,
         "owner": "Taylor Conlon",
         "team": "Taylor Conlon",
         "player": "Eric Ebron",
@@ -664,11 +758,25 @@
         "viaTrade": null,
         "espnRound": 18,
         "espnSlot": 9,
-        "orderUnknown": true
+        "source": "Commissioner pick announcement + ESPN recap",
+        "sourceDate": "2014-08-24"
       },
       {
-        "round": null,
-        "pick": null,
+        "round": 1,
+        "pick": 10,
+        "owner": "Nic Lauterbach",
+        "team": "Nic Lauterbach",
+        "player": "Davante Adams",
+        "position": "WR",
+        "viaTrade": null,
+        "espnRound": 18,
+        "espnSlot": 4,
+        "source": "Commissioner pick announcement + ESPN recap",
+        "sourceDate": "2014-08-24"
+      },
+      {
+        "round": 1,
+        "pick": 11,
         "owner": "Taylor Malcom",
         "team": "Taylor Malcom",
         "player": "James White",
@@ -676,7 +784,21 @@
         "viaTrade": null,
         "espnRound": 18,
         "espnSlot": 11,
-        "orderUnknown": true
+        "source": "Commissioner pick announcement + ESPN recap",
+        "sourceDate": "2014-08-24"
+      },
+      {
+        "round": 1,
+        "pick": 12,
+        "owner": "Ben Nielsen",
+        "team": "Ben Nielsen",
+        "player": "Jeremy Hill",
+        "position": "RB",
+        "viaTrade": null,
+        "espnRound": 17,
+        "espnSlot": 12,
+        "source": "Commissioner pick announcement + ESPN recap",
+        "sourceDate": "2014-08-24"
       }
     ]
   },
