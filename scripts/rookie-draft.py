@@ -39,7 +39,7 @@ def main():
  # Annual average starting QB scoring is higher with six-point passing TDs.
  # Normalize all positions to league average RB/WR starting points in each year.
  scale={}; coverage={}
- for y in sorted({r['year']+i for r in picks for i in range(2) if r['year']+i<=through}):
+ for y in range(min(r['year'] for r in picks),through+1):
   a=read(f'archive-data/player-lineups/{"espn" if y<=2022 else "sleeper"}-{y}.json')
   coverage[y]={'complete':len(a['rows'])==a['expected'],'partial':sum(not row.get('full',False) for row in a['rows'])}
   totals=collections.defaultdict(list)
@@ -63,16 +63,20 @@ def main():
    if r.get('orderUnknown'): return []
    raise ValueError('Ambiguous player identity '+r['name'])
   return hit
+ annual_values={}
  for r in picks:
   hits=resolve(r); y=r['year']; pos=r['position']
   if hits:
    r['name']=hits[0]['name'];r['playerId']=hits[0]['id'];pos=r['position']=hits[0]['position']
-  pts=own=normalized=career=careerown=0.;starts=ownstarts=0;titles=set()
+  pts=own=normalized=career=careerown=completed_points=0.;starts=ownstarts=completed_starts=0;titles=set();annual=collections.defaultdict(float)
   for p in hits:
    for year,s in p['seasons'].items():
     year=int(year)
     if year<y:continue
     career+=s['points'];careerown+=s['owners'].get(r['owner'],{}).get('points',0)
+    if year<=through:
+     annual[year]+=s['points']*scale.get(year,{}).get(pos,1)
+     completed_points+=s['points'];completed_starts+=s['starts']
     if year not in (y,y+1):continue
     pts+=s['points'];starts+=s['starts']
     o=s['owners'].get(r['owner'],{})
@@ -81,27 +85,36 @@ def main():
     normalized+=s['points']*scale.get(year,{}).get(pos,1)
    for t in p.get('titles',[]):
     if int(t['year'])>=y:titles.add((int(t['year']),t['owner']))
-  r.update(points=round(pts,2),ownerPoints=round(own,2) if r['owner'] else None,starts=starts,ownerStarts=ownstarts if r['owner'] else None,value=round(normalized,2),careerPoints=round(career,2),careerOwnerPoints=round(careerown,2) if r['owner'] else None,titles=len(titles),grade='Pending',score=None,complete=y+1<=through and all(coverage.get(j,{}).get('complete') for j in (y,y+1)),estimated=bool(r.get('orderReconstructed')) or any(coverage.get(j,{}).get('partial',0)>0 for j in (y,y+1)),identity='Matched' if hits else 'No documented starts matching player')
+  annual_values[id(r)]=annual
+  r.update(earlyValue=round(normalized,2),gradeCareerPoints=round(completed_points,2),gradeCareerStarts=completed_starts,gradeSeasons=max(0,through-y+1),provisional=through-y+1<6,points=round(pts,2),ownerPoints=round(own,2) if r['owner'] else None,starts=starts,ownerStarts=ownstarts if r['owner'] else None,value=round(sum(annual.values()),2),careerPoints=round(career,2),careerOwnerPoints=round(careerown,2) if r['owner'] else None,titles=len(titles),grade='Pending',score=None,complete=y+1<=through and all(coverage.get(j,{}).get('complete') for j in (y,y+1)),estimated=bool(r.get('orderReconstructed')) or any(not coverage.get(j,{}).get('complete') or coverage.get(j,{}).get('partial',0)>0 for j in range(y,through+1)),identity='Matched' if hits else 'No documented starts matching player')
   if r.get('archiveOnly'):
    # Unconfirmed acquisitions have no reliable draft slot; never grade them.
    r.update(complete=False,estimated=True,grade='Archive only',score=None,value=None)
- # Grade based on empirical peer rank relative to draft-slot band. Leave recent players pending.
- pool=collections.defaultdict(list)
- for r in picks:
-  if r['complete']:pool[band(r['pick'])].append(r['value'])
- for r in picks:
-  if not r['complete']:continue
-  peers=pool[band(r['pick'])];val=r['value']
-  # Midrank percentile, zero production explicitly labelled no starts (not a moral judgment).
-  r['score']=round(100*(sum(v<val for v in peers)+.5*sum(v==val for v in peers))/len(peers),1)
-  r['expected']=round(statistics.median(peers),2)
-  r['grade']='No starts' if r['starts']==0 else 'Steal' if r['score']>=85 else 'Hit' if r['score']>=65 else 'Solid' if r['score']>=40 else 'Miss'
+ # Career-first dynasty grades. Mature picks compete on total completed-career
+ # value; younger picks face only the same number of completed seasons for each peer.
+ def percentile(v,peers):
+  return 100*(sum(x<v for x in peers)+.5*sum(x==v for x in peers))/len(peers)
+ def comparable_value(r,horizon):
+  return round(sum(v for year,v in annual_values[id(r)].items() if year<r['year']+horizon),2)
+ graded=[r for r in picks if r['complete']]
+ for r in graded:
+  age=r['gradeSeasons']; mature=age>=6
+  peers=[x for x in graded if band(x['pick'])==band(r['pick'])]
+  # Early contribution is a small, separate component at the same draft-cost band.
+  early=percentile(r['earlyValue'],[x['earlyValue'] for x in peers])
+  comparable=[x for x in peers if x['gradeSeasons']>=(6 if mature else age)]
+  vals=[x['value'] if mature else comparable_value(x,age) for x in comparable]
+  career=percentile(r['value'],vals)
+  r['earlyScore']=round(early,1);r['careerScore']=round(career,1)
+  r['score']=round(.85*career+.15*early,1)
+  r['expected']=round(statistics.median(vals),2);r['peerCount']=len(vals)
+  r['grade']='No starts' if r['gradeCareerStarts']==0 else 'Steal' if r['score']>=85 else 'Hit' if r['score']>=65 else 'Solid' if r['score']>=50 else 'Miss'
  for r in picks:
   later=[x for x in picks if r['complete'] and x['complete'] and x['year']==r['year'] and x['pick'] is not None and r['pick'] is not None and x['pick']>r['pick']]
   if r['complete'] and later:
    best=max(later,key=lambda x:x['value'])
    if best['value']>r['value']:
-    r['laterValue']={'name':best['name'],'pick':best['pick'],'points':best['points'],'value':best['value']}
- output={'historicalGradesVersion':2,'status':'verified','through':through,'picks':sorted(picks,key=lambda r:(r['year'],r['pick'] if r['pick'] is not None else 999,r['name'])),'coverage':[{'year':y,'picks':sum(r['year']==y and not r.get('archiveOnly') for r in picks),'unconfirmed':sum(r['year']==y and bool(r.get('archiveOnly')) for r in picks),'source':next(r['source'] for r in picks if r['year']==y)} for y in sorted({r['year'] for r in picks})]}
+    r['laterValue']={'name':best['name'],'pick':best['pick'],'points':best['gradeCareerPoints'],'value':best['value']}
+ output={'historicalGradesVersion':3,'status':'verified','through':through,'picks':sorted(picks,key=lambda r:(r['year'],r['pick'] if r['pick'] is not None else 999,r['name'])),'coverage':[{'year':y,'picks':sum(r['year']==y and not r.get('archiveOnly') for r in picks),'unconfirmed':sum(r['year']==y and bool(r.get('archiveOnly')) for r in picks),'source':next(r['source'] for r in picks if r['year']==y)} for y in sorted({r['year'] for r in picks})]}
  print(json.dumps(output,separators=(',',':')))
 if __name__=='__main__':main()

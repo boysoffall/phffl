@@ -414,7 +414,9 @@ assert.equal(draftHistory.pickMovements.length,42);
 assert.equal(draftHistory.historicalAwards.length,7);
 assert.equal(draftHistory.howlerResults.length,3);
 const recovered=draftHistory.rookieSnapshot.picks.filter(p=>p.historicalRecovered);
-assert.equal(draftHistory.rookieSnapshot.historicalGradesVersion,2);
+const checkCareerGrades=rows=>{for(const [name,grade] of [["DeAndre Hopkins","Steal"],["Trent Richardson","Miss"],["Davante Adams","Steal"],["Derrick Henry","Steal"]]){const p=rows.find(x=>x.name===name);assert.equal(p.grade,grade,name);assert.ok(Math.abs(p.score-(.85*p.careerScore+.15*p.earlyScore))<=.15,name)}const bijan=rows.find(x=>x.name==="Bijan Robinson");assert.ok(bijan.provisional&&bijan.gradeSeasons<6&&bijan.peerCount>0);assert.ok(rows.filter(x=>x.complete).every(x=>Number.isFinite(x.careerScore)&&Number.isFinite(x.earlyScore)&&x.gradeCareerPoints<=x.careerPoints+.01));};
+checkCareerGrades(draftHistory.rookieSnapshot.picks);
+assert.equal(draftHistory.rookieSnapshot.historicalGradesVersion,3);
 assert.equal(recovered.length,90);
 assert.equal(recovered.filter(p=>p.complete).length,68);
 assert.equal(recovered.filter(p=>p.orderUnknown).length,22);
@@ -446,7 +448,8 @@ assert.equal(new Set(migrationBoard.records.map(p=>p.owner)).size,12);
 assert.ok(migrationBoard.records.every(p=>!Object.hasOwn(p,'pick')&&data.owners.some(o=>o.owner_name===p.owner)));
 assert.equal(recovered.find(p=>p.year===2016&&p.pick===7).name,"Derrick Henry");
 assert.equal(recovered.find(p=>p.year===2016&&p.pick===4).owner,"Daniel Laughridge");
-if(playerData.rookieDraft?.historicalGradesVersion===2){
+if(playerData.rookieDraft?.historicalGradesVersion===3){
+ checkCareerGrades(playerData.rookieDraft.picks);
  const live=playerData.rookieDraft.picks.filter(p=>p.historicalRecovered);assert.equal(live.length,90);
  assert.equal(live.filter(p=>p.complete).length,68);
  assert.equal(live.filter(p=>p.draftStatus==="unconfirmed"&&!p.complete&&p.score===null).length,22);
