@@ -111,6 +111,8 @@ export function aggregate(data,archives,meta={}){
    for(const p of r.starts){const v=player(p),y=v.seasons[a.year]??={year:a.year,points:0,starts:0,w:0,l:0,t:0,owners:{},postPoints:0,postStarts:0,partial:0,best:null};const o=y.owners[r.owner]??={points:0,starts:0,w:0,l:0,t:0};
     for(const s of [y,o]){s.points=round(s.points+p[3]);s.starts++;s[r.result.toLowerCase()]++}
     const rec={points:p[3],year:a.year,week:r.week,owner:r.owner,opponent:r.opponent,result:r.result};
+    if(!v.firstStart||a.year<v.firstStart.year||a.year===v.firstStart.year&&r.week<v.firstStart.week)v.firstStart={year:a.year,week:r.week,owner:r.owner};
+    else if(a.year===v.firstStart.year&&r.week===v.firstStart.week&&v.firstStart.owner!==r.owner){v.firstStart.owners=[...new Set([...(v.firstStart.owners||[v.firstStart.owner]),r.owner].filter(Boolean))];delete v.firstStart.owner}
     if(!v.best||p[3]>v.best.points)v.best=rec;if(!y.best||p[3]>y.best.points)y.best=rec;if(!o.best||p[3]>o.best.points)o.best=rec;
     if(!r.full)y.partial++;if(r.phase==="Postseason"){y.postPoints=round(y.postPoints+p[3]);y.postStarts++}
     if(r.titleGame&&!v.titleStarts.includes(a.year))v.titleStarts.push(a.year);

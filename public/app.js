@@ -570,7 +570,7 @@ function tribunalPage(id){
  (shown.length?tradeTimeline(shown.slice(0,state.tribunalLimit),tx=>tradeTimelineItem(tx),state.tribunalSort==="newest"):'<p class="note">No case files match these filters.</p>')+(shown.length>state.tribunalLimit?'<div class="buttons"><button class="btn" id="moreTribunal">Show more trades</button></div>':''))+
  advanced+tribunalMethod()+'<p class="note">Only Sleeper-era deals are evaluated. '+esc(t?.coverage?.draftPicks??0)+' draft selections linked to original picks. Updated '+esc(updatedTime(t?.asOf))+'. '+btn("Back to Trade Center","#transactions","outline")+'</p>';
 }
-let P=null, DH=null;
+let P=null, DH=null, PE=null;
 Object.assign(state,{draftOwner:"all",draftYear:"all",draftTab:"rookie",draftAcquired:"all",draftQuery:"",draftGrade:"all"});
 Object.assign(state,{playerQuery:"",playerEra:"all",playerPosition:"all",playerSort:"score",playerView:"hof",playerOutlook:"all",playerLimit:50});
 const playerSum=seasons=>seasons.reduce((a,y)=>{for(const k of ["points","starts","w","l","t","postPoints","postStarts"])a[k]+=(y[k]||0);return a},{points:0,starts:0,w:0,l:0,t:0,postPoints:0,postStarts:0});
@@ -707,6 +707,57 @@ function playerHallScore(p,member,outlook){
  const weights=[["Career points","career",45],["Peak performance","peak",25],["Longevity","longevity",15],["Championships","titles",10],["Winning record","winning",5]];
  return sec(title,'<div class="outlook-profile"><div><div class="eyebrow">CURRENT CAREER SCORE</div><div class="outlook-score">'+fmt(outlook.score,1)+'<small> / 100</small></div>'+outlookBadge(grade)+'<p>'+esc(detail)+'</p></div><div class="weight-list">'+weights.map(([name,key,max])=>'<div><span>'+name+'</span><strong>'+fmt(outlook.components[key],1)+' / '+max+'</strong><div class="bar"><span style="width:'+Math.max(0,Math.min(100,outlook.components[key]/max*100))+'%"></span></div></div>').join("")+'</div></div><p class="note">'+esc(provisional+historical+legacy)+'</p>');
 }
+// Use the earliest dated evidence, never a later redraft or waiver as a player's original entry.
+function playerLeagueEntry(p,playerData=P,history=DH,leagueData=D,entryData=PE){
+ const norm=x=>String(x||"").normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g,"");
+ const pos=x=>x==="DEF"?"D/ST":x==="HB"?"RB":x;
+ const ids=new Set([p.id,...(p.aliases||[])]), candidates=[];
+ const nameMatch=(name,position)=>norm(name)===norm(p.name)&&(!position||pos(position)===pos(p.position))&&playerData?.players?.filter(v=>norm(v.name)===norm(name)&&(!position||pos(v.position)===pos(position))).length===1;
+ const match=x=>x.playerId?ids.has(String(x.playerId)):nameMatch(x.name,x.position);
+ const add=(v)=>{if(Number.isFinite(Number(v.year))&&Number(v.year)>0)candidates.push({...v,year:Number(v.year)})};
+ const live=playerData?.rookieDraft,snapshot=history?.rookieSnapshot,rookies=live?.historicalGradesVersion===1&&live.picks?.length?live:snapshot||live;
+ for(const x of rookies?.picks||[])if(match(x)){
+  const unconfirmed=x.draftStatus==="unconfirmed"||x.archiveOnly;
+  add({...x,method:unconfirmed?"unconfirmed":"rookie",order:unconfirmed?0.7:0,estimated:!!x.orderReconstructed||!!x.orderUnknown});
+ }
+ for(const b of history?.boards||[])for(const x of b.picks||[])if(x.position!=="Pick right"&&x.owner&&match(x)){
+  add({...x,year:b.year,method:b.type==="expansion"?"expansion":"startup",order:0.2});
+ }
+ const stored=(field)=>[...ids].map(id=>entryData?.[field]?.[id]).filter(Boolean).sort((a,b)=>a.year-b.year||(a.week??0)-(b.week??0))[0];
+ const roster=p.firstRoster||stored("firstRosters");
+ if(roster)add({...roster,method:"roster",order:0.8});
+ const start=p.firstStart||stored("firstStarts");
+ if(start)add({...start,method:"start",order:Number(start.week)||1});
+ else{
+  const first=Object.values(p.seasons||{}).sort((a,b)=>a.year-b.year)[0];
+  if(first){const owners=Object.keys(first.owners||{});add({year:first.year,owner:owners.length===1?owners[0]:null,owners,method:"season",order:0.9})}
+ }
+ const txMatch=x=>ids.has("s:"+x.playerId)||ids.has(String(x.playerId))||(!x.playerId&&nameMatch(x.player));
+ for(const tx of leagueData?.sync?.transactions||[]){
+  const adds=(tx.adds||[]).filter(txMatch),drops=(tx.drops||[]).filter(txMatch);
+  for(const drop of drops)if(drop.owner)add({year:tx.year,week:tx.week,owner:drop.owner,method:"departure",date:tx.date,order:(Number(tx.week)||0)+0.15});
+  for(const x of adds)if(x.owner&&tx.type!=="trade")add({year:tx.year,week:tx.week,owner:x.owner,date:tx.date,method:tx.type==="waiver"?"waiver":"free_agent",order:(Number(tx.week)||0)-0.1});
+  for(const x of adds)if(x.owner&&tx.type==="trade"&&!drops.length)add({year:tx.year,week:tx.week,owner:x.owner,date:tx.date,method:"trade",order:(Number(tx.week)||0)+0.2});
+ }
+ for(const x of p.titles||[])if(x.owner)add({year:x.year,owner:x.owner,team:x.team,method:"title",order:99});
+ return candidates.sort((a,b)=>a.year-b.year||a.order-b.order||String(a.date||"").localeCompare(String(b.date||"")))[0]||null;
+}
+function playerEntrySection(p){
+ const e=playerLeagueEntry(p);
+ if(!e)return sec("League entry",'<p class="note">Original acquisition not documented in the available PHFFL archive.</p>');
+ const labels={rookie:e.estimated?"Reconstructed rookie draft":"Rookie draft",startup:"Startup / redraft",expansion:"Expansion draft",unconfirmed:"Unconfirmed rookie acquisition",waiver:"Waiver claim",free_agent:"Free-agent pickup",trade:"Trade acquisition",departure:"Recorded roster departure",roster:"Documented roster",start:"First documented start",season:"Earliest documented season",title:"Championship roster"};
+ const isDraft=["rookie","startup","expansion"].includes(e.method);
+ const pick=isDraft&&e.pick!=null?" · "+(e.round?"Round "+e.round+", ":"")+"Pick "+e.pick+" overall":isDraft?" · Pick order unknown":"";
+ const week=!isDraft&&e.week!=null&&Number(e.week)>0?" · Week "+e.week:"";
+ const owners=e.owner?[e.owner]:e.owners||[];
+ const teamFor=owner=>D?.seasons?.find(s=>Number(s.season)===e.year&&s.owner===owner)?.team_name||(owner===e.owner&&e.team!==owner?e.team:null);
+ const teamNames=owners.map(owner=>{const team=teamFor(owner);return (team?'<strong>'+esc(team)+'</strong> · ':"")+ol(owner)}).join("<br>");
+ const knownStart=p.firstStart||PE?.firstStarts?.[p.id]||(p.aliases||[]).map(id=>PE?.firstStarts?.[id]).find(Boolean);
+ const firstOwnerNote=!owners.length&&knownStart?.owner?'<p class="mini">First documented starter: '+ol(knownStart.owner)+' · '+knownStart.year+', Week '+knownStart.week+'</p>':"";
+ const notes={rookie:e.estimated?"Historical pick order is reconstructed or incomplete.":"Recorded in the PHFFL rookie draft archive.",startup:"Earliest documented draft appearance; this league-wide reset does not establish that the player had never played in PHFFL before.",expansion:"Earliest documented expansion selection; prior roster history may be missing.",unconfirmed:"Roster evidence survives, but a rookie draft pick or waiver acquisition cannot be verified.",waiver:"Earliest documented waiver claim; earlier roster history may be missing.",free_agent:"Earliest documented free-agent pickup; earlier roster history may be missing.",trade:"Earliest documented trade acquisition; original team is not verified.",departure:"This owner already held the player when the first recorded move occurred; initial acquisition is unknown.",roster:"On the documented 2010 roster; original acquisition method is unknown.",start:"First verified starting lineup, not necessarily the original acquisition or first roster.",season:"First verified season; original acquisition and exact first start are unknown.",title:"Earliest verified championship roster membership; original acquisition is unknown."};
+ return sec("League entry",'<article class="card player-entry"><div class="eyebrow">'+esc(e.year+" · "+labels[e.method])+'</div>'+(pick||week?'<h3>'+esc((isDraft?pick:week).replace(/^ · /,""))+'</h3>':'')+(teamNames?'<p class="player-entry-team">'+teamNames+'</p>':'<p class="player-entry-team">'+(isDraft?"Drafting owner not verified":"First owner not verified")+'</p>')+firstOwnerNote+'<p class="mini muted">'+esc(notes[e.method])+'</p></article>');
+}
+
 function playerProfile(id){
  const p=P?.players.find(p=>p.id===id||p.aliases?.includes(id));if(!p)return heading("Player archive","Player not found","The requested player is not available in the current archive.")+btn("Back to player archive","#players");
  const ys=Object.values(p.seasons).sort((a,b)=>b.year-a.year),s=playerSum(ys),ownerTotals={};
@@ -716,6 +767,7 @@ function playerProfile(id){
 
  return '<p>'+btn(p.position==="D/ST"?"← Defensive Legends":"← Player Hall of Fame",p.position==="D/ST"?"#players/defense":"#players","outline")+'</p>'+heading((p.position||"Player")+" · PHFFL CAREER",p.name+(legacy?.creditPoints?" *":""),ys.length?ys.at(-1).year+"–"+ys[0].year+" · "+playerVerdict(p):"Championship roster history")+
  '<div class="grid three">'+stat(s.starts?fmt(s.points):"—","PHFFL starter points")+stat(s.starts?s.w+"–"+s.l+(s.t?"–"+s.t:""):"—","Record in documented starts")+stat(s.starts?s.starts:"—","Starts")+stat(s.starts?fmt(s.points/s.starts):"—","Points per start")+stat(p.titles.length,"Championships won",p.titles.map(t=>t.year).join(", "))+stat(p.titleStarts.length,"Winning championship starts",p.titleStarts.join(", "))+'</div>'+
+ playerEntrySection(p)+
  (member||candidate?'<div class="hof-profile"><strong>'+(member?"Hall of Fame · Class of "+member.year+(member.track==="founding"?" · Founding era":""):"Hall of Fame ballot")+'</strong><span>'+(member?(member.track==="founding"?"Founding ballot score ":"Induction score ")+fmt(member.score,1):"Score "+fmt(candidate.score,1)+" / 100 · Rank "+candidate.rank)+'</span></div>':"")+
  (p.nfl?.lastSeason?'<p class="mini muted">Last NFL season: '+p.nfl.lastSeason+' · '+esc(nflEligibility(p))+'</p>':"")+forecast+
  (legacy?sec("Pre-ESPN legacy estimate *",'<div class="grid three">'+stat(fmt(legacy.points),"NFL fantasy points","Qualifying regular seasons, 2005–2009")+stat(fmt(legacy.creditPoints),"Hall-only estimated point credit","60% of NFL production")+stat(fmt(legacy.creditGames,1),"Hall-only estimated game credit","60% of NFL games")+'</div>'+table([["Season"],["NFL games",1],["NFL fantasy points",1],["Position rank",1]],legacy.seasons.map(y=>[y.year,y.games,fmt(y.points),y.rank+' / '+y.pool]))+'<p class="note">These are real NFL statistics for fantasy-relevant seasons; early PHFFL lineup history is unavailable. The discounted estimate affects Hall scoring only. It is not added to the verified PHFFL career totals, starts, owner history, record or championships.</p>'):"")+
@@ -922,6 +974,7 @@ main.addEventListener("click",e=>{const ownerMode=e.target.closest("[data-record
 const navToggle=document.querySelector("#nav-toggle"),nav=document.querySelector(".nav");
 if(navToggle&&nav){const closeMenu=()=>{nav.classList.remove("menu-open");navToggle.setAttribute("aria-expanded","false")};navToggle.addEventListener("click",()=>{const open=nav.classList.toggle("menu-open");navToggle.setAttribute("aria-expanded",String(open))});nav.addEventListener("click",e=>{if(e.target.closest("a"))closeMenu()});document.addEventListener("keydown",e=>{if(e.key==="Escape")closeMenu()})}
 window.addEventListener("hashchange",()=>{render();scrollTo(0,0)});
-fetch("draft-history.json",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(d=>{DH=d;if(D&&(route==="drafts"||route==="constitution"))render()}).catch(()=>{});
+fetch("draft-history.json",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(d=>{DH=d;if(D&&(route==="drafts"||route==="constitution"||route==="player"))render()}).catch(()=>{});
+fetch("player-entry.json",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>{PE=v;if(D&&route==="player")render()}).catch(()=>{});
 fetch("players.json",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(p=>{P=p;if(D&&(route==="records"||route==="players"||route==="player"||route==="home"||route==="dynasty"||route==="dynasties"||route==="champions"||route==="owner"||route==="transactions"||route==="tribunal"||route==="drafts"))render()}).catch(()=>{});
 fetch("data.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error("Data unavailable");return r.json()}).then(data=>{D=data;state.year=String(latestYear());seasonYears=[...new Set(D.seasons.map(s=>Number(s.season)))].sort((a,b)=>b-a);matchYears=seasonYears.filter(y=>D.coverage.some(c=>c.year===y));document.getElementById("edition-date").textContent=String(latestYear())+" · "+(D.sync?.seasonStatus==="Complete"?"SEASON COMPLETE":latestWeek()?"WEEK "+latestWeek():"PRESEASON");document.getElementById("sync-footer").textContent="Verified league update · "+(D.sync?.leagueUpdatedAt?updatedTime(D.sync.leagueUpdatedAt):"Dec 22, 2026 archive");render()}).catch(e=>{main.innerHTML='<div class="note">The archive could not load. Refresh to try again.</div>';console.error(e)});

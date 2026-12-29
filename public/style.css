@@ -178,3 +178,8 @@
 
 /* Owner record duration switches */
 .owner-record-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:420px;width:100%;margin:0 0 14px}.owner-record-tabs button{min-height:44px;white-space:normal}
+
+/* Verified player-entry evidence uses native text and responsive sizing. */
+.player-entry{border-left:4px solid var(--gold);padding:22px 24px}.player-entry .eyebrow{margin-bottom:6px}.player-entry h3{margin:0;font-size:1.45rem}.player-entry .player-entry-team{margin:9px 0 5px;font-size:1.05rem}.player-entry .mini{margin:8px 0 0;line-height:1.5}
+/* Keep small original division marks near their native detail on high-density desktop screens. */
+@media(min-width:901px) and (min-resolution:1.5dppx){.division-mark{width:58px}}

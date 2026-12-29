@@ -452,7 +452,20 @@ if(playerData.rookieDraft?.historicalGradesVersion===1){
 assert.equal(draftHistory.boards.find(b=>b.year===2014).picks.filter(p=>p.position==="Pick right").length,2);
 assert.equal(draftHistory.rookieSnapshot.picks.length>=190,true);
 assert.equal(draftHistory.rookieSnapshot.picks.filter(p=>p.year===2023).length,24);
+ctx.playerEntryEvidence=await load("public/player-entry.json");
+vm.runInContext("PE=playerEntryEvidence",ctx);
+assert.ok(Object.keys(ctx.playerEntryEvidence.firstStarts).length>=1000);
+assert.equal(ctx.playerEntryEvidence.firstRosters["e:8439"].year,2010);
 ctx.draftHistory=draftHistory;vm.runInContext("DH=draftHistory;state.draftYear='all';state.draftQuery='';state.draftOwner='all';state.draftTab='startup'",ctx);
+const entryFixtures=JSON.parse(vm.runInContext('JSON.stringify(["A.J. Green","Tom Brady","DeAndre Hopkins","Mike Evans"].map(n=>{const p=P.players.find(p=>p.name===n);return [n,p&&playerLeagueEntry(p)]}))',ctx));
+assert.equal(entryFixtures[0][1].year,2011);
+assert.equal(entryFixtures[0][1].estimated,true);
+assert.equal(entryFixtures[1][1].year,2010);
+assert.equal(entryFixtures[2][1].pick,4);
+assert.equal(entryFixtures[3][1].pick,2);
+assert.equal(vm.runInContext('playerLeagueEntry({id:"s:123",name:"Test",seasons:{2024:{year:2024,owners:{A:{}}}},titles:[]},{players:[]},{boards:[]},{sync:{transactions:[{year:2025,week:1,type:"waiver",adds:[{playerId:"123",owner:"B"}]}]}},{firstStarts:{"s:123":{year:2024,week:2,owner:"A"}}}).owner',ctx),"A");
+assert.equal(vm.runInContext('playerLeagueEntry({id:"s:123",name:"Test",seasons:{},titles:[]},{players:[]},{boards:[]},{sync:{transactions:[{year:2025,week:1,type:"waiver",adds:[{playerId:"123",owner:"B"}]}]}},{}).method',ctx),"waiver");
+
 let built=vm.runInContext("draftRoom()",ctx);
 assert.ok(built.includes("2017")&&built.includes("Chapter II startup draft")&&!built.includes("Sleeper roster migration")&&built.includes("Chapter III startup draft"));
 vm.runInContext("state.draftOwner='Luke Wilhite'",ctx);
