@@ -484,7 +484,7 @@ vm.runInContext("state.draftOwner='all';state.draftTab='rookie';state.draftYear=
 ctx.draftFilter="2016";vm.runInContext("state.draftYear=draftFilter",ctx);
 built=vm.runInContext("draftRoom()",ctx);assert.ok(built.includes("Ezekiel Elliott")&&built.includes("Steal")&&built.includes("Jordan Howard")&&built.includes("1.12"));
 vm.runInContext("state.draftYear='2011';state.draftOwner='Taylor Conlon'",ctx);
-built=vm.runInContext("draftRoom()",ctx);assert.ok(built.includes("Randall Cobb")&&built.includes("Unknown")&&built.includes("Archive only")&&built.includes("Daniel Thomas")&&built.includes("1.05")&&built.includes("Reconstructed")&&!built.includes("Jordan Howard"));
+built=vm.runInContext("draftRoom()",ctx);assert.ok(!built.includes("Randall Cobb")&&!built.includes("Archive only")&&built.includes("Daniel Thomas")&&built.includes("1.05")&&built.includes("Reconstructed")&&!built.includes("Jordan Howard"));
 assert.ok(!built.includes("2010 ESPN archive"));
 assert.ok(built.includes("2011 announced draft order"));
 vm.runInContext("state.draftYear='2012';state.draftOwner='Taylor Conlon'",ctx);
