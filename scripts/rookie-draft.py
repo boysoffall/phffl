@@ -102,6 +102,6 @@ def main():
    best=max(later,key=lambda x:x['value'])
    if best['value']>r['value']:
     r['laterValue']={'name':best['name'],'pick':best['pick'],'points':best['points'],'value':best['value']}
- output={'historicalGradesVersion':1,'status':'verified','through':through,'picks':sorted(picks,key=lambda r:(r['year'],r['pick'] if r['pick'] is not None else 999,r['name'])),'coverage':[{'year':y,'picks':sum(r['year']==y for r in picks),'source':next(r['source'] for r in picks if r['year']==y)} for y in sorted({r['year'] for r in picks})]}
+ output={'historicalGradesVersion':2,'status':'verified','through':through,'picks':sorted(picks,key=lambda r:(r['year'],r['pick'] if r['pick'] is not None else 999,r['name'])),'coverage':[{'year':y,'picks':sum(r['year']==y and not r.get('archiveOnly') for r in picks),'unconfirmed':sum(r['year']==y and bool(r.get('archiveOnly')) for r in picks),'source':next(r['source'] for r in picks if r['year']==y)} for y in sorted({r['year'] for r in picks})]}
  print(json.dumps(output,separators=(',',':')))
 if __name__=='__main__':main()
