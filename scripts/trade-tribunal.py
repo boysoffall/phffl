@@ -134,7 +134,7 @@ class Tribunal:
     def __init__(self,data,players,evidence,archives,asof):
         self.data=data;self.asof=asof;self.trades=sorted([t for t in data["sync"]["transactions"] if t["type"]=="trade"],key=lambda t:t["date"])
         self.names={};positions={};self.drafts={};self.threshold={};self.by_player=collections.defaultdict(list);self.by_owner_player=collections.defaultdict(list)
-        self.boundaries=resets(data,evidence);self.missing_years=set();self.release_years=set();self.trade_years={c["year"] for c in data["sync"].get("transactionCoverage",[]) if c["status"]=="verified"}
+        self.boundaries=resets(data,evidence);self.verified_resets=set();self.rookie_draft_dates=collections.defaultdict(list);self.missing_years=set();self.release_years=set();self.trade_years={c["year"] for c in data["sync"].get("transactionCoverage",[]) if c["status"]=="verified"}
         for p in players:
             for id in [p["id"]]+p.get("aliases",[]):
                 if id.startswith("s:"):positions[id[2:]]=p["position"];self.names[id[2:]]=p["name"]
@@ -143,6 +143,10 @@ class Tribunal:
             if ev.get("releaseRounds")==ROUNDS:self.release_years.add(int(y))
             for r in ev.get("releases",[]):releases[(r["id"],r["playerId"],r["owner"])]=r
             for d in ev.get("drafts",[]):
+                if d["status"]=="complete" and d["start"]:
+                    at=date(d["start"])
+                    if d["rounds"]>5 and at in self.boundaries and at<=self.asof:self.verified_resets.add(at)
+                    if 1<=d["rounds"]<=5:self.rookie_draft_dates[int(y)].append(at)
                 for p in d["picks"]:
                     k=pick_key(p)
                     if k in self.drafts:raise ValueError(f"Ambiguous draft pick: {k}")
@@ -177,12 +181,27 @@ class Tribunal:
     def describe(self,k):
         if k[0]=="player":return self.names.get(k[1],"Player #"+k[1])
         return f"{k[1]} R{k[2]} ({k[3]})"
+    def unrealized_reason(self,k,start,end):
+        # A verified pick selected outside the exclusive holding window has
+        # no realized lineup return. Missing in-window evidence stays flagged.
+        draft=self.drafts.get(k)
+        if draft:
+            return "Selected after the grading window" if date(draft["at"])>=end else None
+        year=int(k[1])
+        if year>end.year:return "Draft season after the grading window"
+        # A verified chapter reset with no preceding rookie draft in that
+        # season confirms that old-chapter draft capital was never redeemed.
+        if any(start<r and r.year==year and end<=r and
+               not any(d<r for d in self.rookie_draft_dates[year])
+               for r in self.verified_resets):
+            return "Old-chapter pick not redeemed before the verified redraft"
+        return None
     def weight(self,k,at,model):
         if model=="equal":return 1
         if k[0]=="pick":return 100 if k[2]==1 else 40 if k[2]==2 else 20
         return max(25,sum(max(0,points-self.threshold[y,pos]) for begin,end,y,pos,points in self.by_player[k[1]] if at-dt.timedelta(days=365)<=end<=at))
     def side(self,t,owner,model,end):
-        start=date(t["date"]); holdings={k:(start,1.) for k in acquire(t,owner)};raw=0;score=0;count=0;flows=[];flags=[];uncertain=[];receipts=[]
+        start=date(t["date"]); holdings={k:(start,1.) for k in acquire(t,owner)};raw=0;score=0;count=0;flows=[];flags=[];uncertain=[];receipts=[];unrealized=[]
         if t.get("faab"):flags.append("FAAB not valued")
         if owner=="Unknown roster":flags.append("Unverified owner")
         for y in range(start.year,end.year+1):
@@ -227,9 +246,13 @@ class Tribunal:
                 for k in ins:holdings[k]=(when,f)
                 flows.append({"date":iso(when),"type":"Trade","tradeId":val["id"],"from":sorted(self.describe(k) for k in tracked),"to":[self.describe(k) for k in ins],"fraction":round(f,4)})
         for k in list(holdings):
-            if k[0]=="pick":flags.append("Unresolved pick: "+self.describe(k))
+            if k[0]=="pick":
+                reason=self.unrealized_reason(k,start,end)
+                if reason:
+                    unrealized.append({"pick":self.describe(k),"reason":reason,"fraction":round(holdings[k][1],4)})
+                else:flags.append("Unresolved pick: "+self.describe(k))
             close(k,end)
-        return {"owner":owner,"value":round(score,2),"points":round(raw,2),"starts":round(count,2),"flows":flows,"receipts":receipts,"flags":sorted(set(flags)),"uncertain":sorted(set(uncertain))}
+        return {"owner":owner,"value":round(score,2),"points":round(raw,2),"starts":round(count,2),"flows":flows,"receipts":receipts,"unrealizedPicks":unrealized,"flags":sorted(set(flags)),"uncertain":sorted(set(uncertain))}
     def build(self):
         results=[]
         for t in self.trades:
@@ -249,13 +272,21 @@ class Tribunal:
             g,alt=grade(sides),grade(equal)
             if len(sides)!=2:status="Multi-team"
             elif any(s["flags"] for s in sides+equal):status="Incomplete"
-            elif (g["winner"],g["label"])!=(alt["winner"],alt["label"]):status="Model-sensitive"
-            elif any(s["uncertain"] for s in sides+equal):status="Estimated"
+            elif g["winner"]!=alt["winner"]:status="Model-sensitive"
+            elif g["label"]!=alt["label"] or any(s["uncertain"] for s in sides+equal):status="Estimated"
             else:status="High confidence"
             # Never assign an official winner to a model-sensitive or incomplete deal.
-            r.update(status=status,sides=sides,grade=g,alternative=alt,official=status in ("High confidence","Estimated"))
+            official=status in ("High confidence","Estimated")
+            margin_sensitive=official and g["label"]!=alt["label"]
+            # Use the less severe verdict when the winner is stable, but retain
+            # the original weighted model and displayed weighted value shares.
+            verdict=g
+            if margin_sensitive:
+                severity=["Draw","Close win","Moderate win","Landslide"]
+                verdict={**g,"label":min((g["label"],alt["label"]),key=severity.index)}
+            r.update(status=status,sides=sides,grade=verdict,weightedGrade=g,alternative=alt,marginSensitive=margin_sensitive,official=official)
             results.append(r)
-        return {"version":1,"status":"verified","asOf":iso(self.asof),"rules":{"minimumAgeYears":2,"windowYears":2,"replacement":"Season-position 25th percentile of actual PHFFL starter points","minGap":20,"close":55,"moderate":60,"landslide":70,"playerFloor":25,"firstRoundWeight":100,"secondRoundWeight":40,"laterRoundWeight":20},"coverage":{"draftPicks":len(self.drafts),"releaseYears":sorted(int(y) for y in self.release_years),"missingLineupYears":sorted(self.missing_years)},"deals":results}
+        return {"version":2,"status":"verified","asOf":iso(self.asof),"rules":{"minimumAgeYears":2,"windowYears":2,"replacement":"Season-position 25th percentile of actual PHFFL starter points","minGap":20,"close":55,"moderate":60,"landslide":70,"playerFloor":25,"firstRoundWeight":100,"secondRoundWeight":40,"laterRoundWeight":20},"coverage":{"draftPicks":len(self.drafts),"releaseYears":sorted(int(y) for y in self.release_years),"missingLineupYears":sorted(self.missing_years)},"deals":results}
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--offline",action="store_true");parser.add_argument("--as-of");parser.add_argument("--data");parser.add_argument("--players");parser.add_argument("--evidence")
@@ -270,3 +301,4 @@ def main():
     if not args.offline:atomic(evpath,evidence)
     print(json.dumps(out,separators=(",",":")))
 if __name__=="__main__":main()
+
