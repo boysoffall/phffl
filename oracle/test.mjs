@@ -46,3 +46,30 @@ answer=ask('Who is most clutch owner?');assert(get(answer,rankingLabel).ranking.
 const html=readFileSync(new URL('../public/oracle.html',import.meta.url),'utf8'),js=readFileSync(new URL('../public/oracle.js',import.meta.url),'utf8');
 assert(!html.includes('type="checkbox"'));assert(html.includes('oracle-review-notice'));assert(html.includes('30 days'));assert(js.includes('navigator.globalPrivacyControl!==true'));assert(js.includes('navigator.doNotTrack!=="1"'));assert(js.includes('...memoryPayload()'));assert(js.includes('conversation.push({question,answer:'));assert(js.includes('conversation=[];count()'));
 console.log('Clutch, luck, all seven commissioner follow-ups, context independence, and review footer regressions passed.');
+
+
+// Production relapse replay, against the archive rather than prior assistant text.
+const {rankingContextPlan}=await import('./football-context.mjs');
+const {describe,parsePlan,groundPeriod,executePlan}=await import('./analyst.mjs');
+const {draftProblems,verifiedAnswer}=await import('./answer-guard.mjs');
+const cat=describe(D,P,H);const conversation=[];
+function replay(q){
+ const candidate=rankingContextPlan(q,cat,conversation);assert.ok(candidate,q);
+ const plan=groundPeriod(parsePlan(JSON.stringify(candidate),D),q,D);
+ const results=executePlan(plan,D,P,H);conversation.push({question:q,answer:'Previous prose is not trusted.'});
+ assert.ok(results[0].rows.length,q);return {plan,results,row:results[0].rows[0]};
+}
+let x=replay('Who has the most wins in league history?');assert.equal(x.row.owner,'Taylor Malcom');assert.equal(x.results[0].phase,'regular');
+x=replay('Who has the least');assert.equal(x.row.owner,'Luke Wilhite');
+x=replay('Where does Nathan rank in the history of the league');assert.equal(x.row.owner,'Nathan Pierce');assert.equal(x.row.rank,11);assert.equal(x.row.rankedOwners,21);
+x=replay('How about in the past 3 years');assert.deepEqual(x.results[0].period,[2023,2025]);assert.equal(x.results[0].phase,'regular');assert.equal(x.row.rank,7);assert.equal(x.row.wins,21);assert.equal(x.row.losses,21);assert.equal(x.row.tied,2);assert.match(verifiedAnswer(x.results),/tied for No. 7 of 12/);
+assert(draftProblems('Nathan is 10th, with 23 wins.',x.plan,x.results,'',cat).length);
+x=replay('Best team to not win the championship');assert.equal(x.row.owner,'Taylor Conlon');assert.equal(x.row.year,2021);assert(x.results[0].rows.every(r=>r.championshipResult==='did not win'||r.championshipResult==='runner-up'));assert.match(verifiedAnswer(x.results),/2,065.95/);
+x=replay('What about to miss the playoffs?');assert.equal(x.row.year,2024);assert.equal(x.row.owner,'Ben Nielsen');assert(x.results[0].rows.every(r=>r.playoffResult==='missed championship bracket'));assert.match(verifiedAnswer(x.results),/Older ESPN/);
+x=replay('What the worse PHFFL rookie draft of all time? Ie draft class with mainly busts');assert.equal(x.row.missRate,58.33);assert.deepEqual(x.results[0].rows.filter(r=>r.value===x.row.value).map(r=>r.year),[2015,2016]);assert.equal(x.row.misses,7);assert.match(verifiedAnswer(x.results),/2015.*2016/);assert(!x.results[0].rows.some(r=>r.year>=2021||r.year<=2012));
+x=replay('Top 10 teams by point for in PHFFL history');assert.equal(x.results[0].rows.length,10);assert.equal(x.row.year,2020);
+x=replay('The 14 vs 13 is interesting. What’s the list from a PPG perspective');assert.equal(x.results[0].rows.length,10);assert.equal(x.row.value,164.85);assert.equal(x.results[0].rows[1].year,2018);
+assert.equal(rankingContextPlan('Who is the least clutch owner?',cat,conversation),null);
+assert.equal(rankingContextPlan('Who has the most trade wins?',cat,conversation),null);
+assert.equal(parsePlan(JSON.stringify({intent:'rank',queries:[{metric:'wins',rankTarget:'Nathan Pierce',owners:['Nathan Pierce']}]}),D),null);
+console.log('Replayed nine recent ranking/follow-up questions; verified rank target, non-champions, playoff coverage, draft class ties, top 10 and preserved PPG scope.');

@@ -37,6 +37,7 @@ export async function premiumCall({key,quota,params,timeout,fetcher=fetch}){
   if(actual!==null)await quota.settlePremium(id,actual).catch(()=>{});
   const answer=responseText(result);
   if(!answer||result.status==='incomplete')return {status:'incomplete',micros:actual??reserved.micros};
-  return {status:'ok',micros:actual??reserved.micros,response:{response:answer}};
+  return {status:'ok',micros:actual??reserved.micros,model:typeof result.model==='string'?result.model:PREMIUM_MODEL,response:{response:answer}};
  }catch{return {status:'unknown',micros:reserved.micros};}finally{clearTimeout(timer);}
 }
+

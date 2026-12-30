@@ -1,3 +1,4 @@
+import {ownerRefs} from './owner-context.mjs';
 // Narrow, composable fast paths for clearly identifiable football intents. The
 // model still handles ambiguous requests; history supplies identifiers, never facts.
 export const CONTEXT_METRICS={
@@ -52,6 +53,44 @@ export function teamSeasonRefs(text,catalog){
 }
 const titleQuestion=q=>! /\b(?:career|all time|all time titles|most championships|more championships|total titles)\b/.test(q)&&(/\b(?:win|won|winning|take|took|get|got|hoist|hoisted)\b.{0,45}\b(?:ship|championship|title|ring|trophy)\b/.test(q)||/\b(?:were|was|are)\b.{0,35}\bchampions?\b/.test(q)||/\bchampionships?\b.{0,20}\b(?:win|won|winner)\b/.test(q));
 const simpleCompare=q=>/\b(?:compare|versus|vs|which.{0,30}(?:better|stronger|more dominant|more points|higher|more wins|bigger margin|better record)|who.{0,30}(?:better|more dominant|scored more|more wins|higher ppg)|how (?:do|did|does) .{0,40} stack up)\b/.test(q)&&!/\b(?:drafts?|trades?|players?|rosters?|lineups?|injur(?:y|ies)|schedule|luck|clutch|max pf|potential|points allowed|defense|postseason|playoff|against each other|head to head|what if)\b/.test(q);
+// Narrow follow-up parser: preserve the user's metric, not numbers from an earlier reply.
+const listLimit=q=>{const n=q.match(/\btop (\d+|five|ten|three|twenty)\b/)?.[1];return n?Math.max(1,Math.min(25,Number(n)||({five:5,ten:10,three:3,twenty:20}[n]))):null;};
+const shortFollow=q=>/^(?:what about|how about|and|who has the least|who has the most|what if|same|only|where does)\b/.test(q);
+function ownerMention(q,catalog){
+ const exact=ownerRefs(q,catalog);if(exact.length)return exact;
+ const words=clean(q).split(' '),matches=(catalog.owners||[]).filter(o=>words.includes(clean(o.name).split(' ')[0])||words.includes(clean(o.name).split(' ').at(-1)));
+ return matches.length===1?[matches[0].name]:[];
+}
+const winMetric=q=>/\b(?:win percentage|win pct|win rate)\b/.test(q)?'winPct':/\b(?:wins|victories|winningest)\b/.test(q)?'wins':null;
+const phaseOf=q=>/\b(?:including|with|all games|regular and) (?:the )?(?:playoffs|postseason|consolation)\b|\ball games\b/.test(q)?'all':/\b(?:postseason|playoff) (?:wins|record|only)\b/.test(q)?'postseason':/\bregular season\b/.test(q)?'regular':null;
+const scopeOf=q=>/\b(?:active|current) (?:owners?|managers?|members?)\b/.test(q)?'current':/\b(?:former|retired) (?:owners?|managers?)\b/.test(q)?'former':/\b(?:all time|history|ever|all owners)\b/.test(q)?'all':null;
+export function rankingContextPlan(question,catalog,turns=[]){
+ const q=clean(question),latest=turns.slice(-6).map(t=>clean(t.question)),prev=latest.at(-1)||'',isFollow=shortFollow(q)||/\b(?:the list|same list|that ranking|from a ppg perspective|from a points per game perspective)\b/.test(q),limit=listLimit(q);
+ const classRank=/\b(?:rookie draft|draft class|rookie class|rookie drafts)\b/.test(q)&&/\b(?:worst|worse|best|busts|misses|steals|lowest|highest|rank|top)\b/.test(q)&&!/\b(?:owner|manager|individual|player|pick [0-9]|selection|his|her)\b/.test(q);
+ if(classRank){const rate=/\b(?:busts|misses)\b/.test(q)||/\b(?:worst|worse)\b/.test(q)&&!/\b(?:average|grade|score)\b/.test(q),best=/\b(?:best|highest)\b/.test(q)&&!rate;
+  return {intent:'rank',queries:[metric(rate?'draftMissRate':/\bsteals\b/.test(q)?'draftSteals':'draftScore',{group:'year',direction:rate||best||/\bsteals\b/.test(q)?'desc':'asc',limit:limit||5})]};}
+ const outcome=/\b(?:miss(?:ed|es|ing)? (?:the )?playoffs|did not make (?:the )?playoffs|never made (?:the )?playoffs)\b/.test(q)?'missedPlayoffs':/\b(?:not win|never won|did not win|didn t win|without (?:a|the) (?:championship|title|ship))\b.{0,25}\b(?:championship|title|ship)?\b/.test(q)&&/\b(?:championship|title|ship)\b/.test(q)?'nonChampion':null;
+ const teamRank=/\b(?:best|greatest|highest|top|most|worst)\b/.test(q)&&/\b(?:team|teams|squad|squads)\b/.test(q)&&!/\b(?:nfl|all time players|owner|manager|draft|trade)\b/.test(q);
+ const priorTeam=latest.slice().reverse().find(t=>/\b(?:best|greatest|highest|top|most|worst)\b/.test(t)&&/\b(?:team|teams|squad|squads)\b/.test(t));
+ if((outcome&&(teamRank||isFollow&&priorTeam))||(teamRank&&(/\b(?:history|all time|ever|single season|points|ppg|scoring|season)\b/.test(q)))||(isFollow&&priorTeam&&/\b(?:ppg|points per game)\b/.test(q))){
+  const teamSort=/\b(?:ppg|points per game)\b/.test(q)||isFollow&&!/\b(?:total points|points for)\b/.test(q)&&/\b(?:ppg|points per game)\b/.test(prev)?'ppg':'points';
+  const inheritedOutcome=isFollow&&/\bnot win\b/.test(prev)&&/\bchampionship\b/.test(prev)?'nonChampion':'all';
+  return {intent:'rank',queries:[metric('teamSeason',{group:'owner_year',teamOutcome:outcome||inheritedOutcome,teamSort,direction:/\bworst\b/.test(q)?'asc':'desc',limit:limit||(isFollow&&priorTeam?listLimit(priorTeam):null)|| (teamRank&&/\b(?:teams|squads)\b/.test(q)?8:5)})]};
+ }
+ const named=ownerMention(q,catalog),priorNamed=ownerMention(prev,catalog);
+ const explicit=winMetric(q),priorWin=latest.slice().reverse().find(t=>winMetric(t)),inherited=priorWin&&winMetric(priorWin);
+ const ranking=/\b(?:rank|ranking|ranked|where does|where is|most|least|fewest|top|winningest)\b/.test(q);
+ const relative=q.match(/\b(?:past|last|previous) (\d+|three|five|two) (?:years|seasons)\b/);
+ const target=named.length===1&&/\b(?:rank|ranking|ranked|where)\b/.test(q)?named[0]:isFollow&&relative&&priorNamed.length===1?priorNamed[0]:null;
+ const m=explicit||((isFollow&&(ranking||relative))?inherited:null);
+ if(!m||(!ranking&&!relative)||/\b(?:compare|versus|head to head|and losses|and points|and titles|and championships)\b/.test(q)||/\b(?:draft|trade|player|head to head|clutch|luck|championship|title|close games)\b/.test(q)||named.length>1)return null;
+ const phase=phaseOf(q)||(isFollow&&priorWin?phaseOf(priorWin):null)||'regular';
+ const scope=scopeOf(q)||(isFollow&&priorWin?scopeOf(priorWin):null)||'all';
+ let period={};if(relative){const n=Number(relative[1])||({three:3,five:5,two:2}[relative[1]]);if(n>=1&&n<=30){const end=/\bincluding (?:this|current) (?:season|year)\b/.test(q)?catalog.latestYear:catalog.latestCompletedYear;period={from:end-n+1,to:end};}}
+ else if(isFollow&&priorWin){const old=priorWin.match(/\b(?:past|last|previous) (\d+|three|five|two) (?:years|seasons)\b/);if(old){const n=Number(old[1])||({three:3,five:5,two:2}[old[1]]);if(n>=1&&n<=30)period={from:catalog.latestCompletedYear-n+1,to:catalog.latestCompletedYear};}}
+ return {intent:'rank',queries:[metric(m,{group:'owner',phase,scope,...period,direction:/\b(?:least|fewest|lowest)\b/.test(q)?'asc':'desc',limit:limit||8,...(target?{rankTarget:target}:{})})]};
+}
+
 const exactQuery=r=>fixed('teamSeason',r,{group:'owner_year',limit:1});
 export function contextPlan(question,catalog,anchor=null){
  const q=clean(question),prior=anchor?.question||'',answer=anchor?.answer||'';
@@ -81,7 +120,7 @@ export function contextPlan(question,catalog,anchor=null){
  if(teamRanking&&!player){
   const example=/\b(?:i e|ie|e g|eg|for example|like the|such as)\b/.test(q),ys=yearsIn(question);
   const period=!example&&ys.length===1&&!/\b(?:history|ever|all time)\b/.test(q)?{from:ys[0],to:ys[0]}:{};
-  return {intent:'rank',queries:[metric('teamSeason',{group:'owner_year',limit:/\b(?:top|teams|squads|rosters)\b/.test(q)?8:5,...period})]};
+  return {intent:'rank',queries:[metric('teamSeason',{group:'owner_year',limit:listLimit(q)||(/\b(?:top|teams|squads|rosters)\b/.test(q)?8:5),...period})]};
  }
  if(/\b(?:hall of fame|hof|the hall|inductees?)\b/.test(q)&&/\b(?:next|eligible|off season|ballot|who.{0,30}get in|most likely|under consideration)\b/.test(q)&&!/\bnfl hall of fame\b/.test(q)&&!/\b(?:defensive|defense|dst)\b/.test(q))return {intent:'rank',queries:[metric('hofBallot',{group:'player',limit:8})]};
  if(/\b(?:defensive legends|defen[cs]e hall of fame|dst hall of fame)\b/.test(q)&&!/\b(?:why|how|criteria|rules|eligible|next)\b/.test(q))return {intent:'list',queries:[metric('defensiveHall',{group:'player_year',limit:25})]};
@@ -98,9 +137,13 @@ export function contextQuery(q,D,P,c,rankRows){
    const year=+s.season,owner=s.owner,t=titleFor(D,year),wins=+s.wins,losses=+s.losses,ties=+s.ties||0,games=wins+losses+ties,points=+s.regular_season_points_for;
    if(!c.date(year)||!c.eligible(owner)||!games||!Number.isFinite(points)||(!exact&&!t))return [];
    const won=t?.champion===owner,runnerUp=t?.runner_up===owner;
-   return [{owner,year,team:s.team_name,games,wins,losses,ties,points:rn(points),ppg:rn(points/games),allowed:rn(+s.regular_season_points_against/games),margin:rn((points-+s.regular_season_points_against)/games),winPct:rn(100*(wins+ties/2)/games),championshipResult:won?'champion':runnerUp?'runner-up':t?'did not win':'not yet verified',champion:t?.champion||null,runnerUp:t?.runner_up||null,value:points}];
+   const made=String(s.championship_bracket_place||'').trim()!==''||won||runnerUp,missed=String(s.consolation_bracket_place||'').trim()!==''&&!made;
+   if(q.teamOutcome==='nonChampion'&&(!t||won)||q.teamOutcome==='missedPlayoffs'&&!missed||q.teamOutcome==='madePlayoffs'&&!made)return [];
+   const sort=q.teamSort||'points',value={points,ppg:points/games,wins,winPct:100*(wins+ties/2)/games}[sort];
+   return [{owner,year,team:s.team_name,games,wins,losses,ties,points:rn(points),ppg:rn(points/games),allowed:rn(+s.regular_season_points_against/games),margin:rn((points-+s.regular_season_points_against)/games),winPct:rn(100*(wins+ties/2)/games),championshipResult:won?'champion':runnerUp?'runner-up':t?'did not win':'not yet verified',champion:t?.champion||null,runnerUp:t?.runner_up||null,playoffResult:made?'made championship bracket':missed?'missed championship bracket':'not verified',value:rn(value)}];
   });
-  const years=rows.map(x=>x.year);return base(rows,'Rank by verified regular-season total points, not championships or win percentage; completed seasons only unless an exact season is requested. Title history joined by owner and season.','#seasons',{period:years.length?[Math.min(...years),Math.max(...years)]:null});
+  const years=rows.map(x=>x.year),sort=q.teamSort||'points',outcome=q.teamOutcome||'all',by={points:'regular-season total points',ppg:'regular-season points per game',wins:'regular-season wins',winPct:'regular-season win percentage'}[sort],filter=outcome==='nonChampion'?' among non-champions':outcome==='missedPlayoffs'?' among teams explicitly documented in the consolation bracket':outcome==='madePlayoffs'?' among verified championship-bracket teams':'';
+  return base(rows,'Rank by '+by+filter+'. Completed seasons only unless an exact season is requested. '+(outcome==='missedPlayoffs'?'Historical ESPN bracket membership is not separately verified; this is the best documented result, not necessarily the all-time record. ':'')+'Title history joined by owner and season.','#seasons',{period:years.length?[Math.min(...years),Math.max(...years)]:null,definition:by+' by team-season'+filter,teamOutcome:outcome,teamSort:sort});
  }
  if(q.metric==='seasonRoster'){
   if(!q.owners?.length||!q.from||q.from!==q.to)return base([],'Specify an owner and a single season.','#players',{status:'unsupported'});
@@ -182,3 +225,4 @@ export function verifiedLeagueBanter(results){
  if(!evidence.length)return '';
  return 'Absolutely. '+evidence.slice(0,2).join(' and ')+'. We treat fantasy football arguments like league history. Spectacularly biased? Of course.';
 }
+

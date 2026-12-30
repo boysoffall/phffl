@@ -6,8 +6,8 @@ assert.equal(reviewText('my password is private',500),null);
 assert.equal(reviewText('example@sample.com',500),'[email removed]');
 assert(!reviewText('Call 515-555-0100',500).includes('515'));
 const captured=[];const db={prepare(sql){return {bind(...params){return {sql,params,run:async()=>captured.push({sql,params})}}}},async batch(stmts){captured.push(...stmts);return []}};
-await recordQuestion(db,{status:'answered',question:'Who are current owners?',answer:'The owners are listed in the archive.',review:true,duration:12,neurons:3});
-assert.equal(captured.length,2);assert.equal(captured[1].params[2],'Who are current owners?');
+await recordQuestion(db,{status:'answered',question:'Who are current owners?',answer:'The owners are listed in the archive.',review:true,duration:12,neurons:3,answerModel:'gpt-6.2-sol',answerMode:'generated',paidCalls:2,paidMicros:1000});
+assert.equal(captured.length,2);assert.equal(captured[1].params[2],'Who are current owners?');assert.deepEqual(JSON.parse(captured[1].params[6]),{answerModel:'gpt-6.2-sol',answerMode:'generated',paidCalls:2,paidMicros:1000,premiumFallback:null});
 captured.length=0;await recordQuestion(db,{status:'answered',question:'Who won?',answer:'Check records.',review:false,duration:5,neurons:0});assert.equal(captured.length,1);
 captured.length=0;await recordQuestion(db,{status:'rejected',question:'private off topic',answer:'No.',review:true,duration:4,neurons:0});assert.equal(captured.length,1);assert(!JSON.stringify(captured).includes('private off topic'));
 captured.length=0;await recordSection(db,'tribunal');assert.equal(captured.length,1);assert(SECTIONS.has('tribunal'));
@@ -30,3 +30,4 @@ function browser(href,flags={}){
 browser('https://phffl.com/');browser('https://phffl.com/#records');assert.equal(sent[0].visitorId,sent[1].visitorId);assert.equal(sent[0].sessionId,sent[1].sessionId);clock+=1800001;browser('https://phffl.com/#players');assert.equal(sent[0].visitorId,sent[2].visitorId);assert.notEqual(sent[0].sessionId,sent[2].sessionId);
 browser('https://phffl.com/?phffl_analytics=off');browser('https://phffl.com/#home');assert.equal(sent.length,3);browser('https://phffl.com/?phffl_analytics=on');assert.equal(sent.length,4);assert.notEqual(sent[0].visitorId,sent[3].visitorId);
 browser('https://phffl.com/',{webdriver:true});browser('https://phffl.com/',{globalPrivacyControl:true});assert.equal(sent.length,4);console.log('Browser ID, session expiry, opt-out, GPC and automated-browser exclusion tests passed.');
+

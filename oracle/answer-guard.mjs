@@ -13,7 +13,7 @@ function termsFor(row,catalog){
  return [...new Set([who,String(who).split(' ').at(-1),identity?.alias,identity?.team].filter(Boolean))];
 }
 const COMPARE=/\b(?:cost|costs|caused|would have won|would've won|lost)\b.{0,75}\b(?:additional|extra|more|fewer|[0-9]+)\s+(?:wins?|games?)\b/i;
-export function draftProblems(answer,plan,results,reference,catalog){
+export function draftProblems(answer,plan,results,reference,catalog,question=''){
  if(!answer||answer.trim().length<7)return ['empty answer'];
  if(plan.queries.some(q=>/[a-z][A-Z]/.test(q.metric)&&answer.includes(q.metric)))return ['technical identifier'];
  const checked=results.filter(r=>Array.isArray(r.rows)&&r.rows.length>0&&r.metric!=='reference');
@@ -23,6 +23,17 @@ export function draftProblems(answer,plan,results,reference,catalog){
  if(checked.length===1&&plan.intent==='rank'&&Number.isFinite(checked[0].rows[0]?.value)){
   const r=checked[0],lead=r.rows[0],ties=r.rows.filter(x=>x.value===lead.value);
   if(!ties.some(row=>termsFor(row,catalog).some(t=>includes(text,t))&&(!['owner_year','player_year'].includes(r.group)||!row.year||includes(text,row.year))))errors.push('verified top-ranked result not named');
+ }
+ if(checked.length===1&&plan.intent==='rank'){
+  const r=checked[0],lead=r.rows[0];
+  if(r.rankTarget&&Number.isFinite(lead.rank)){
+   const stated=numbers(answer);
+   if(!stated.includes(lead.rank)||!stated.includes(lead.rankedOwners)||(lead.tied>1&&!/\b(?:tie|tied|joint|shared)\b/i.test(answer)))errors.push('missing rank, population or tie');
+  }
+  const count=String(question).match(/\btop\s+(\d+|five|ten|three|twenty)\b/i)?.[1],requested=Number(count)||({five:5,ten:10,three:3,twenty:20}[count?.toLowerCase()]);
+  if(requested&&r.rows.length>=Math.min(requested,r.eligibleCount)&&r.rows.slice(0,requested).some(row=>!termsFor(row,catalog).some(t=>includes(text,t))||(['owner_year','player_year','year'].includes(r.group)&&row.year&&!includes(text,row.year))))errors.push('requested ranked list omitted entries');
+  if(r.metric==='draftMissRate'&&r.group==='year'&&r.rows.filter(row=>row.value===lead.value).some(row=>!includes(text,row.year)))errors.push('omitted tied draft class');
+  if(r.metric==='teamSeason'&&r.teamOutcome==='nonChampion'&&/\b(?:champions?|won the (?:ship|title|championship))\b/i.test(answer)&&!termsFor(lead,catalog).some(t=>includes(text,t)))errors.push('non-champion result not named');
  }
  if(plan.intent==='rank'&&checked.length>1&&checked.every(r=>r.group==='player_year'&&r.metric==='playerPoints')){
   const stated=numbers(answer);
@@ -42,9 +53,27 @@ function displayValue(r,row){
  const suffix=/percentage|win rate|efficiency/i.test(r.definition||'')?'%':'';
  return row.value.toLocaleString('en-US',{maximumFractionDigits:2})+suffix;
 }
-export function verifiedAnswer(results){
+export function verifiedAnswer(results,question=''){
+ const r=results.length===1?results[0]:null,lead=r?.rows?.[0],list=/\b(?:top\s+(?:\d+|five|ten|three|twenty)|list|rankings|leaders)\b/i.test(question),fmt=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:2}),period=r?.period?.join('–');
+ if(lead&&r.rankTarget&&Number.isFinite(lead.rank))return '**'+lead.owner+' is '+(lead.tied>1?'tied for ':'')+'No. '+lead.rank+' of '+lead.rankedOwners+'** by '+r.definition+' ('+period+'). '+lead.wins+'–'+lead.losses+' in '+(r.phase==='regular'?'the regular season':r.phase==='all'?'all games, including consolation':'the postseason, including consolation')+'.';
+ if(lead&&r.metric==='teamSeason'){
+  const unit=r.teamSort==='ppg'?' PPG':r.teamSort==='wins'?' wins':r.teamSort==='winPct'?'% win rate':' points';
+  const row=x=>x.year+' '+(x.team||x.owner)+' ('+x.owner+') — '+fmt(x.value)+unit+', '+x.wins+'–'+x.losses;
+  const gap=r.teamOutcome==='missedPlayoffs'?'Best verified consolation-bracket team: ':'';
+  const quip=r.teamOutcome==='nonChampion'?' All that scoring and no maroon jacket to show for it.':r.teamOutcome==='missedPlayoffs'?' That is a brutal way to end up in the Toilet Bowl.':'';
+  return gap+(list?r.rows.map((x,i)=>(i+1)+'. **'+row(x)+'**').join('\n'):'**'+row(lead)+'**.'+quip)+(r.teamOutcome==='missedPlayoffs'?'\n\nOlder ESPN championship-bracket membership is not separately verified.':'');
+ }
+ if(lead&&r.metric==='draftMissRate'&&r.group==='year'){
+  const ties=r.rows.filter(x=>x.value===lead.value),label=x=>x.year+' — '+x.misses+' of '+x.graded+' busts ('+fmt(x.missRate)+'%)';
+  return (list?r.rows.map((x,i)=>(i+1)+'. '+label(x)).join('\n'):'**'+ties.map(x=>label(x)).join('; ')+'**'+(ties.length>1?' are tied for the worst bust rate.':' has the worst bust rate.')+' That draft board belongs in the evidence locker.')+'\n\nOnly fully scored, non-provisional documented classes qualify. Miss and No starts count as busts.';
+ }
+ if(lead&&!list&&r.group==='owner'&&['wins','losses','winPct'].includes(r.metric)){
+  const tied=r.rows.filter(x=>x.value===lead.value),names=tied.map(x=>x.owner).join(' and '),unit=r.metric==='winPct'?'% win rate':' '+r.metric;
+  return '**'+names+'** '+(tied.length>1?'are tied at':'—')+' '+fmt(lead.value)+unit+' ('+lead.wins+'–'+lead.losses+'). '+(r.phase==='regular'?'Regular season':r.phase==='all'?'All games, including consolation':'Postseason, including consolation')+'; documented '+period+'.';
+ }
+
  const sections=results.filter(r=>r.rows?.length&&r.metric!=='reference').map(r=>{
-  const rows=r.rows.slice(0,r.completeCohort||['seasonRoster','titleGameLineup','defensiveHall'].includes(r.metric)?25:12),label=r.definition||'Verified records',head='**'+label+'**'+(r.period?' ('+r.period.join('–')+')':'')+':';
+  const rows=r.rows.slice(0,list?25:r.completeCohort||['seasonRoster','titleGameLineup','defensiveHall'].includes(r.metric)?25:12),label=r.definition||'Verified records',head='**'+label+'**'+(r.period?' ('+r.period.join('–')+')':'')+':';
   const lines=rows.map((x,i)=>{
    const name=x.owner&&x.player?x.player+' — '+x.owner:x.owner||x.player||x.position||x.champion||x.year||'Record';const who=x.year&&['player_year','owner_year'].includes(r.group)?x.year+' '+name:name;
    const val=displayValue(r,x);let extra='';
@@ -58,3 +87,4 @@ export function verifiedAnswer(results){
  });
  return sections.join('\n\n');
 }
+
