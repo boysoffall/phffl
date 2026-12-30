@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import vm from "node:vm";
+import {execFileSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
 import {updateState,checkLeague} from "./refresh.mjs";
 import {materialize,normalizeTransactions,backfillSleeperTrades,TRANSACTION_ROUNDS} from "../archive-data/sync.mjs";
 const load=async p=>JSON.parse(await fs.readFile(new URL("../"+p,import.meta.url),"utf8"));
@@ -336,6 +338,7 @@ console.log("Commissioner-confirmed early roster, title count, owner page, ident
 
 // A grade is official only when all material evidence is traceable or both
 // mixed-package allocation tests agree. Every original deal is counted once.
+execFileSync("python3",[fileURLToPath(new URL("./test-trade-tribunal.py",import.meta.url))],{stdio:"inherit"});
 const tribunal=playerData.tradeTribunal;
 if(tribunal?.status==="verified"){
  const deals=tribunal.deals,sourceTrades=data.sync.transactions.filter(t=>t.type==="trade"),ids=new Set(sourceTrades.map(t=>t.id));
@@ -343,10 +346,23 @@ if(tribunal?.status==="verified"){
  assert.equal(deals.length,sourceTrades.length);
  assert.ok(deals.every(d=>ids.has(d.id)));
  const official=deals.filter(d=>d.official);
- assert.ok(official.every(d=>["High confidence","Estimated"].includes(d.status)&&d.sides.length===2&&d.sides.every(s=>!s.flags.length)&&d.grade.label===d.alternative.label&&d.grade.winner===d.alternative.winner));
+ assert.ok(official.every(d=>["High confidence","Estimated"].includes(d.status)&&d.sides.length===2&&d.sides.every(s=>!s.flags.length)&&d.grade.winner===d.alternative.winner));
  assert.ok(deals.filter(d=>d.sides?.length===2).every(d=>Math.abs(d.sides.reduce((n,s)=>n+s.score,0)-100)<.011));
  for(const d of deals.filter(d=>d.status==="Not mature"))assert.ok(!d.official&&!d.sides);
  assert.ok(deals.flatMap(d=>d.sides||[]).flatMap(s=>s.receipts).every(p=>p.fraction>0&&p.fraction<=1&&p.value>=0&&p.from<=p.to));
+ const severity=["Draw","Close win","Moderate win","Landslide"];
+ for(const d of official){
+  const weighted=d.weightedGrade||d.grade;
+  assert.equal(weighted.winner,d.alternative.winner);
+  assert.equal(d.grade.label,severity[Math.min(severity.indexOf(weighted.label),severity.indexOf(d.alternative.label))]);
+  assert.equal(!!d.marginSensitive,weighted.label!==d.alternative.label);
+  if(d.marginSensitive)assert.equal(d.status,"Estimated");
+ }
+ for(const d of deals.filter(d=>d.status==="Model-sensitive"))if(tribunal.version>=2)assert.notEqual(d.grade.winner,d.alternative.winner);
+ for(const d of deals)for(const s of d.sides||[])for(const p of s.unrealizedPicks||[]){
+  assert.ok(p.pick&&p.reason&&p.fraction>0&&p.fraction<=1);
+  assert.ok(!s.flags.includes("Unresolved pick: "+p.pick));
+ }
  const knownGrade=deals.find(d=>d.id==="991199139209744384");
  if(knownGrade?.official){assert.equal(knownGrade.grade.label,"Draw");assert.equal(knownGrade.status,"High confidence")}
  const knownPick=deals.find(d=>d.id==="1130535346237935616");
@@ -359,6 +375,10 @@ if(tribunal?.status==="verified"){
  assert.equal(board.reduce((n,r)=>n+r.n,0),official.length*2);
  assert.equal(board.reduce((n,r)=>n+r.w,0),board.reduce((n,r)=>n+r.l,0));
  if(knownPick)assert.ok(vm.runInContext("tribunalPage('1130535346237935616')",ctx).includes("Brock Bowers"));
+ const marginCase=official.find(d=>d.marginSensitive);
+ if(marginCase)assert.ok(vm.runInContext("tribunalPage("+JSON.stringify(marginCase.id)+")",ctx).includes("less severe verdict"));
+ const unrealizedCase=deals.find(d=>d.sides?.some(s=>s.unrealizedPicks?.length));
+ if(unrealizedCase)assert.ok(vm.runInContext("tribunalPage("+JSON.stringify(unrealizedCase.id)+")",ctx).includes("Unrealized draft capital"));
  console.log("Tribunal maturity, evidence exclusions, win/loss consistency, score conservation, rookie picks and case page tests passed.");
 }
 
@@ -530,3 +550,4 @@ assert.ok(nextHof.includes("Class of 2027")&&nextHof.includes("Expected early Ja
 assert.ok(vm.runInContext('nextHallClass({classes:[{year:2026,through:2025}]},[{season:2026}],new Date(2027,0,4))',ctx).includes("Awaiting record verification"));
 assert.ok(vm.runInContext('nextHallClass({classes:[{year:2027,through:2026}]},[{season:2026}],new Date(2027,0,5))',ctx).includes("Class of 2028"));
 console.log("Next Hall class announcement, record verification and automatic rollover passed.");
+
