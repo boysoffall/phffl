@@ -21,7 +21,10 @@ export async function recordQuestion(db,info){
  const statements=[db.prepare('INSERT INTO assistant_daily(day,status,topic,requests,duration_ms,neurons,measured) VALUES (?,?,?,1,?,?,?) ON CONFLICT(day,status,topic) DO UPDATE SET requests=requests+1,duration_ms=duration_ms+excluded.duration_ms,neurons=neurons+excluded.neurons,measured=measured+excluded.measured').bind(day(),status,topic,Math.max(0,Math.round(duration)),measured?neurons:0,measured?1:0)];
  if(status==='answered'&&review===true){
   const q=reviewText(question,500),a=reviewText(answer,2400);
-  if(q&&a)statements.push(db.prepare('INSERT INTO question_review(created_at,topic,question,answer,response_ms,neurons) VALUES (?,?,?,?,?,?)').bind(new Date().toISOString(),topic,q,a,Math.round(duration),measured?neurons:null));
+  if(q&&a){
+   const inference=JSON.stringify({answerModel:info.answerModel||null,answerMode:info.answerMode||'unknown',paidCalls:info.paidCalls||0,paidMicros:info.paidMicros||0,premiumFallback:info.premiumFallback||null});
+   statements.push(db.prepare('INSERT INTO question_review(created_at,topic,question,answer,response_ms,neurons,inference) VALUES (?,?,?,?,?,?,?)').bind(new Date().toISOString(),topic,q,a,Math.round(duration),measured?neurons:null,inference));
+  }
  }
  await db.batch(statements);
 }
@@ -33,3 +36,4 @@ export async function recordSection(db,section,visitorId,sessionId){
  await db.batch([aggregate,db.prepare('INSERT INTO visitor_activity(day,visitor_id,session_id,section,views) VALUES (?,?,?,?,1) ON CONFLICT(day,visitor_id,session_id,section) DO UPDATE SET views=views+1').bind(date,visitorId,sessionId,section)]);
 }
 export async function prune(db){const now=Date.now();await db.batch([db.prepare('DELETE FROM question_review WHERE created_at < ?').bind(new Date(now-30*86400000).toISOString()),db.prepare('DELETE FROM section_daily WHERE day < ?').bind(new Date(now-365*86400000).toISOString().slice(0,10)),db.prepare('DELETE FROM visitor_activity WHERE day < ?').bind(new Date(now-365*86400000).toISOString().slice(0,10)),db.prepare('DELETE FROM assistant_daily WHERE day < ?').bind(new Date(now-365*86400000).toISOString().slice(0,10))]);}
+
