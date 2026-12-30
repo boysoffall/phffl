@@ -73,3 +73,19 @@ assert.equal(rankingContextPlan('Who is the least clutch owner?',cat,conversatio
 assert.equal(rankingContextPlan('Who has the most trade wins?',cat,conversation),null);
 assert.equal(parsePlan(JSON.stringify({intent:'rank',queries:[{metric:'wins',rankTarget:'Nathan Pierce',owners:['Nathan Pierce']}]}),D),null);
 console.log('Replayed nine recent ranking/follow-up questions; verified rank target, non-champions, playoff coverage, draft class ties, top 10 and preserved PPG scope.');
+
+// Stumped replies remain candid and varied even without a working model.
+const workerSource=readFileSync(new URL('./worker.mjs',import.meta.url),'utf8');
+const stumpCode=workerSource.slice(workerSource.indexOf('const STUMP_LINES='),workerSource.indexOf('const DAILY_LIMIT=')).replace('export function','function');
+const stumped=Function(stumpCode+';return stumpedAnswer;')();
+const variations=new Set();
+for(let i=0;i<6;i++){
+ const random=()=> (i+0.5)/6;
+ const empty=stumped('empty','Coverage only includes documented games.',random);
+ assert.match(empty,/couldn't establish that result/);assert.match(empty,/doesn't mean the underlying records are missing/);assert.match(empty,/Coverage only includes documented games/);
+ assert.match(stumped('unverified','',random),/couldn't verify that exact comparison/);
+ assert.match(stumped('unavailable','',random),/couldn't establish a reliable answer/);
+ variations.add(empty);
+}
+assert.equal(variations.size,6);
+console.log('Six candid, varied stumped responses verified across three failure paths.');
