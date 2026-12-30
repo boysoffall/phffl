@@ -6,7 +6,7 @@ import { ownerIntent, ownerPlan, directoryFor, rosterAnswer, requestedOwners, mi
 import { contextPlan, directContextAnswer, safeContextQuestion, verifiedPlayerSeasonAnswer, verifiedLeagueBanter, teamSeasonRefs } from './football-context.mjs';
 import { PREMIUM_MODEL, MONTHLY_LIMIT, TOTAL_LIMIT, monthlyKey, canReserve, premiumCall } from './premium.mjs';
 import { parseHistory, compactMemory } from './memory.mjs';
-import { SECTIONS, recordQuestion, recordSection, prune } from './telemetry.mjs';
+import { SECTIONS, recordQuestion, recordSection, prune, isAnonymousId } from './telemetry.mjs';
 
 const ORIGINS=new Set(['https://boysoffall.github.io','https://phffl.com','https://www.phffl.com']);
 const DATA_ROOT='https://raw.githubusercontent.com/boysoffall/phffl/main/public/';
@@ -179,8 +179,8 @@ export default {
    if(request.method==='OPTIONS')return noContent(origin);
    if(request.method!=='POST'||!ip||!request.headers.get('Content-Type')?.startsWith('application/json'))return new Response(null,{status:405});
    let data;try{data=await readLimited(request,280);}catch{return new Response(null,{status:400});}
-   if(!data||Object.keys(data).length!==1||!SECTIONS.has(data.section))return new Response(null,{status:400});
-   ctx.waitUntil((async()=>{if(await env.QUOTA.getByName('analytics-tracking-limit').allowAnalytics(ip,'section'))await recordSection(env.ANALYTICS,data.section);})().catch(failTelemetry));
+   if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).some(k=>!['section','visitorId','sessionId'].includes(k))||!SECTIONS.has(data.section)||((data.visitorId!==undefined||data.sessionId!==undefined)&&(!isAnonymousId(data.visitorId)||!isAnonymousId(data.sessionId))))return new Response(null,{status:400});
+   ctx.waitUntil((async()=>{if(await env.QUOTA.getByName('analytics-tracking-limit').allowAnalytics(ip,'section'))await recordSection(env.ANALYTICS,data.section,data.visitorId,data.sessionId);})().catch(failTelemetry));
    return noContent(origin);
   }
   const run=async(progress)=>{const metric={},start=Date.now();const response=await handleRequest(request,env,ctx,metric,progress);

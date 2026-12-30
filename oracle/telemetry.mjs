@@ -1,4 +1,4 @@
-// Privacy-minimized PHFFL telemetry. No visitor identifiers are written to D1.
+// Privacy-minimized telemetry: random browser/session IDs, never raw IPs or personal identity.
 export const SECTIONS=new Set(['home','standings','race-to-three','champions','owners','owner','divisions','rivalries','records','players','player','transactions','tribunal','drafts','podcast','press','press-issue-open','constitution','sources','assistant','other']);
 const day=()=>new Date().toISOString().slice(0,10);
 export function topicFor(q){
@@ -25,5 +25,11 @@ export async function recordQuestion(db,info){
  }
  await db.batch(statements);
 }
-export async function recordSection(db,section){if(!SECTIONS.has(section))return;await db.prepare('INSERT INTO section_daily(day,section,views) VALUES (?,?,1) ON CONFLICT(day,section) DO UPDATE SET views=views+1').bind(day(),section).run();}
-export async function prune(db){const now=Date.now();await db.batch([db.prepare('DELETE FROM question_review WHERE created_at < ?').bind(new Date(now-30*86400000).toISOString()),db.prepare('DELETE FROM section_daily WHERE day < ?').bind(new Date(now-365*86400000).toISOString().slice(0,10)),db.prepare('DELETE FROM assistant_daily WHERE day < ?').bind(new Date(now-365*86400000).toISOString().slice(0,10))]);}
+export const isAnonymousId=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
+export async function recordSection(db,section,visitorId,sessionId){
+ if(!SECTIONS.has(section))return;
+ const date=day(),aggregate=db.prepare('INSERT INTO section_daily(day,section,views) VALUES (?,?,1) ON CONFLICT(day,section) DO UPDATE SET views=views+1').bind(date,section);
+ if(section==='press-issue-open'||!isAnonymousId(visitorId)||!isAnonymousId(sessionId)){await aggregate.run();return;}
+ await db.batch([aggregate,db.prepare('INSERT INTO visitor_activity(day,visitor_id,session_id,section,views) VALUES (?,?,?,?,1) ON CONFLICT(day,visitor_id,session_id,section) DO UPDATE SET views=views+1').bind(date,visitorId,sessionId,section)]);
+}
+export async function prune(db){const now=Date.now();await db.batch([db.prepare('DELETE FROM question_review WHERE created_at < ?').bind(new Date(now-30*86400000).toISOString()),db.prepare('DELETE FROM section_daily WHERE day < ?').bind(new Date(now-365*86400000).toISOString().slice(0,10)),db.prepare('DELETE FROM visitor_activity WHERE day < ?').bind(new Date(now-365*86400000).toISOString().slice(0,10)),db.prepare('DELETE FROM assistant_daily WHERE day < ?').bind(new Date(now-365*86400000).toISOString().slice(0,10))]);}
