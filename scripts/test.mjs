@@ -551,3 +551,5 @@ assert.ok(vm.runInContext('nextHallClass({classes:[{year:2026,through:2025}]},[{
 assert.ok(vm.runInContext('nextHallClass({classes:[{year:2027,through:2026}]},[{season:2026}],new Date(2027,0,5))',ctx).includes("Class of 2028"));
 console.log("Next Hall class announcement, record verification and automatic rollover passed.");
 
+
+await import("./test-hof-representation.mjs");
