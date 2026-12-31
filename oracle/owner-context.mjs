@@ -141,7 +141,7 @@ export function rosterAnswer(question,results){
  return 'There are **'+rows.length+' '+scope+' PHFFL owners**'+(i.scope==='current'?' right now.':'.')+'\n\n'+rows.map(x=>'- **'+x.owner+'**'+(x.team?' — '+x.team.trim():'')).join('\n');
 }
 export function requestedOwners(question,catalog,results){
- const i=ownerIntent(question);const trajectory=results.find(r=>r.metric==='ownerTrend');if(trajectory)return i.complete?trajectory.rows.map(o=>o.owner):[];const profile=results.find(r=>r.metric==='ownerProfiles');if(profile&&!i.directory)return i.profiles?directoryFor(catalog,i.scope||'current').map(o=>o.owner):profile.rows.map(o=>o.owner);
+ const i=ownerIntent(question);const trajectory=results.find(r=>r.metric==='ownerTrend');if(trajectory)return i.complete?trajectory.rows.map(o=>o.owner):[];const profile=results.find(r=>r.metric==='ownerProfiles');if(profile&&!i.directory)return i.profiles?directoryFor(catalog,i.scope||'current').map(o=>o.owner):i.complete?profile.rows.map(o=>o.owner):ownerRefs(question,catalog).filter(n=>profile.rows.some(o=>o.owner===n));
  if(!i.complete||i.countOnly||i.directory)return [];
  const d=directoryFor(catalog,i.scope||'current');
  // For a fully enumerated creative/profile cohort, every owner is mandatory.
@@ -155,8 +155,9 @@ export function missingOwners(answer,required){
  return required.filter(n=>!text.includes(' '+normalize(n)+' '));
 }
 export function profileFallback(results,requested=[]){
- const r=results.find(x=>x.metric==='ownerProfiles');if(!r?.rows?.length)return '';
- return 'I have the full owner profiles, but couldn’t produce a reliable complete set of comparisons in this response. Here are the verified résumés instead:\n\n'+r.rows.map(o=>'- **'+o.owner+'** — '+(o.wins!==null?o.wins+'–'+o.losses+' career record ('+o.winPct+'%), ':'')+o.titles+' documented title'+(o.titles===1?'':'s')+(o.latest?'; '+o.latest.year+': '+o.latest.wins+'–'+o.latest.losses+'.':'.')).join('\n');
+ const r=results.find(x=>x.metric==='ownerProfiles');if(!r?.rows?.length||!requested.length)return '';
+ const rows=r.rows.filter(o=>requested.includes(o.owner));if(!rows.length)return '';
+ return 'I have the requested owner profiles, but couldn’t produce a reliable complete set of comparisons in this response. Here are the verified résumés instead:\n\n'+rows.map(o=>'- **'+o.owner+'** — '+(o.wins!==null?o.wins+'–'+o.losses+' career record ('+o.winPct+'%), ':'')+o.titles+' documented title'+(o.titles===1?'':'s')+(o.latest?'; '+o.latest.year+': '+o.latest.wins+'–'+o.latest.losses+'.':'.')).join('\n');
 }
 
 
@@ -217,4 +218,5 @@ export function renderCreativeOwners(rows,choices,analogy){
  }
  return out.join('\n\n');
 }
+
 
