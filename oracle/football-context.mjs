@@ -2,6 +2,7 @@ import {ownerRefs} from './owner-context.mjs';
 // Narrow, composable fast paths for clearly identifiable football intents. The
 // model still handles ambiguous requests; history supplies identifiers, never facts.
 export const CONTEXT_METRICS={
+ championshipOutlook:'current PHFFL championship matchup and contender season performance; subjective forecast, not odds',
  teamSeason:'single completed PHFFL owner-season by regular-season points, with championship result',
  seasonRoster:'documented starters for this owner-season, regular season and postseason combined',
  titleGameLineup:'documented winning championship lineup and game result',
@@ -92,8 +93,25 @@ export function rankingContextPlan(question,catalog,turns=[]){
 }
 
 const exactQuery=r=>fixed('teamSeason',r,{group:'owner_year',limit:1});
+// A winner prediction is a single take, not an all-owner scouting report.
+export function championshipForecast(question){
+ const q=clean(question);
+ if(/\b(?:nfl|super bowl|college|toilet bowl|consolation|next year|next season|last year|last season|world series|nba)\b/.test(q))return false;
+ return /\b(?:who|which (?:owner|team|squad)|your (?:pick|prediction))\b/.test(q)&&/\b(?:wins?|winning|will win|takes?|taking|hoists?|favorite|favourite|pick|prediction|predict)\b/.test(q)&&/\b(?:it all|(?:the |this )?(?:championship|ship|title|trophy)|this (?:year|season)|the league)\b/.test(q)&&!/\b(?:won|all time|history|ever|most|least|how many|every|each|rank|list)\b/.test(q);
+}
+export function championshipOutlookAnswer(result){
+ const rows=result?.rows||[],champ=rows.find(r=>r.championshipStatus==='champion');
+ if(champ)return '**'+champ.team+' ('+champ.owner+')** already won the '+champ.year+' championship. No prediction required; the trophy has spoken.';
+ if(!rows.length)return '';
+ const [lead,rival]=rows;
+ if(!rival)return '';
+ const final=lead.championshipStatus==='finalist'&&rival.championshipStatus==='finalist';
+ const reason='They went '+lead.wins+'–'+lead.losses+' in the regular season, averaging '+lead.ppg+' PPG compared with '+rival.ppg+' for '+rival.team+'.';
+ return 'I’m taking **'+lead.team+' ('+lead.owner+')**'+(final?' over **'+rival.team+' ('+rival.owner+')** in the final.': ' as my current lean.')+' '+reason+' '+(final?'Of course, fantasy football has a nasty habit of making the favorite look like an idiot.':'This is a scoring-based opinion, not a verified final matchup.')+' No live lineup or injury information.';
+}
 export function contextPlan(question,catalog,anchor=null){
  const q=clean(question),prior=anchor?.question||'',answer=anchor?.answer||'';
+ if(championshipForecast(question)&&(!yearsIn(question).length||yearsIn(question).every(y=>y===catalog.latestYear)))return {intent:'general',queries:[metric('championshipOutlook',{group:'owner',from:catalog.latestYear,to:catalog.latestYear,limit:12})]};
  const refs=teamSeasonRefs(question,catalog),priorRefs=teamSeasonRefs(prior,catalog),answerRefs=teamSeasonRefs(answer.slice(0,1400),catalog);
  const requestedYears=yearsIn(question);const compatible=rs=>!requestedYears.length||requestedYears.every(y=>rs.some(x=>x.year===y));
  const pair=refs.length===2?refs:refs.length?null:priorRefs.length===2&&compatible(priorRefs)?priorRefs:answerRefs.length===2&&compatible(answerRefs)?answerRefs:null;
@@ -131,6 +149,20 @@ const rn=x=>Math.round(x*100)/100;
 const titleFor=(D,year)=>D.championships.find(t=>+t.season===year);
 export function contextQuery(q,D,P,c,rankRows){
  const base=(rows,method,source,extra={})=>rankRows(rows,q,c,method,source,extra);
+ if(q.metric==='championshipOutlook'){
+  const year=+D.sync?.latestYear||Math.max(...D.seasons.map(s=>+s.season)),title=titleFor(D,year),bracket=D.sync?.bracket?.championship||[];
+  const final=bracket.find(g=>g.place===1&&g.team1&&g.team2),eliminated=new Set(bracket.filter(g=>g.place!==3&&g.place!==5).map(g=>g.loser).filter(Boolean));
+  const winner=title?.champion||final?.winner||null,finalists=final?[final.team1,final.team2]:null;
+  const participants=new Set(bracket.filter(g=>g.place!==3&&g.place!==5).flatMap(g=>[g.team1,g.team2]).filter(Boolean));
+  const candidates=winner?new Set([winner]):finalists?new Set(finalists):participants.size?new Set([...participants].filter(o=>!eliminated.has(o))):null;
+  const rows=D.seasons.filter(s=>+s.season===year&&(!candidates||candidates.has(s.owner))).flatMap(s=>{
+   const wins=+s.wins,losses=+s.losses,games=wins+losses+(+s.ties||0),points=+s.regular_season_points_for;
+   if(!games||!Number.isFinite(points))return [];
+   const latest=D.games.filter(g=>g.year===year&&g.phase==='Postseason'&&(g.a===s.owner||g.b===s.owner)).sort((a,b)=>b.week-a.week)[0];
+   return [{owner:s.owner,team:String(s.team_name).trim(),year,wins,losses,ppg:rn(points/games),points:rn(points),value:rn(points/games),championshipStatus:winner?'champion':finalists?'finalist':candidates?'documented remaining contender':'regular-season team; bracket not verified',...(latest?{lastPlayoffGame:{week:latest.week,opponent:latest.a===s.owner?latest.b:latest.a,score:latest.a===s.owner?latest.sa:latest.sb,opponentScore:latest.a===s.owner?latest.sb:latest.sa}}:{})}];
+  });
+  return base(rows,'Current championship bracket and regular-season scoring. Rank contenders by PPG for a subjective pick, not win probability. No live player injury or lineup data.','#seasons',{period:[year,year],championshipMatchup:finalists,confirmedWinner:winner});
+ }
  if(q.metric==='teamSeason'){
   const exact=!!q.from&&q.from===q.to;
   const rows=D.seasons.flatMap(s=>{

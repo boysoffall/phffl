@@ -19,6 +19,13 @@ export function draftProblems(answer,plan,results,reference,catalog,question='')
  const checked=results.filter(r=>Array.isArray(r.rows)&&r.rows.length>0&&r.metric!=='reference');
  if(!checked.length)return [];
  const errors=[],text=norm(answer);
+ const outlook=checked.find(r=>r.metric==='championshipOutlook');
+ if(outlook){
+  const allowed=new Set(outlook.rows.map(r=>r.owner));
+  const named=outlook.rows.some(r=>termsFor(r,catalog).some(t=>includes(text,t))||includes(text,r.team));
+  if(!named||answer.split(/\s+/).length>125||catalog?.owners?.some(o=>!allowed.has(o.name)&&includes(text,o.name)))errors.push('championship pick must name an actual contender and avoid unrelated owners');
+  if(!outlook.confirmedWinner&&!/\b(?:pick|taking|lean|favor|favour|think|going with|give|edge|call|prediction|like|would|my money|i m on|i m picking)\b/i.test(answer))errors.push('explicit subjective championship pick required');
+ }
  if(checked.some(r=>r.metric==='leagueFacts')&&(answer.trim().split(/\s+/).length>65||/\b(?:no other league|every other league|by every metric|objectively the greatest)\b/i.test(answer)))errors.push('banter should be brief and clearly subjective');
  if(checked.length===1&&plan.intent==='rank'&&Number.isFinite(checked[0].rows[0]?.value)){
   const r=checked[0],lead=r.rows[0],ties=r.rows.filter(x=>x.value===lead.value);
