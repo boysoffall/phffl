@@ -89,3 +89,28 @@ for(let i=0;i<6;i++){
 }
 assert.equal(variations.size,6);
 console.log('Six candid, varied stumped responses verified across three failure paths.');
+
+// Casual predictions are not a request for twelve owner profiles.
+const {contextPlan,championshipForecast,championshipOutlookAnswer}=await import('./football-context.mjs');
+const {requestedOwners,profileFallback}=await import('./owner-context.mjs');
+for(const q of ['Who do you think wins it all this year?','Who will win the PHFFL championship?','Who is your pick to win the ship?','Which team takes the trophy this season?']){
+ assert(championshipForecast(q),q);
+ const candidate=contextPlan(q,cat);assert.equal(candidate.queries[0].metric,'championshipOutlook');
+ const plan=groundPeriod(parsePlan(JSON.stringify(candidate),D),q,D),results=executePlan(plan,D,P,H);
+ assert.equal(results[0].rows.length,2);assert.deepEqual(results[0].rows.map(x=>x.owner),['Chad Thompson','Nathan Pierce']);
+ assert.equal(results[0].rows[0].ppg,149.08);
+ assert.deepEqual(requestedOwners(q,cat,results),[]);
+ assert.match(championshipOutlookAnswer(results[0]),/Jerry's Kids.*Nathan Pierce/);
+ assert.equal(draftProblems("I'm taking Chad Thompson. His 149.08 regular-season PPG gives him the edge.",plan,results,'',cat,q).length,0);
+ assert(draftProblems("I'm taking Taylor Conlon.",plan,results,'',cat,q).length);
+}
+for(const q of ['Who won the championship last year?','Who has the most wins this year?','Who wins the Super Bowl this year?','Who wins the Toilet Bowl?','Who wins the championship next year?'])assert(!championshipForecast(q),q);
+const ph=executePlan({intent:'explain',queries:[{metric:'ownerProfiles',group:'owner',scope:'current',limit:25}]},D,P,H);
+assert.deepEqual(requestedOwners('Who do you think wins it all this year?',cat,ph),[]);
+assert.equal(profileFallback(ph), '');
+assert.match(profileFallback(ph,['Chad Thompson']),/Chad Thompson/);
+assert(!profileFallback(ph,['Chad Thompson']).includes('Nathan Pierce'));
+const completed=structuredClone(D);completed.sync.bracket.championship.find(g=>g.place===1).winner='Nathan Pierce';
+const completedResult=executePlan(contextPlan('Who wins it all this year?',cat),completed,P,H)[0];
+assert.equal(completedResult.rows.length,1);assert.match(championshipOutlookAnswer(completedResult),/already won/);
+console.log('Casual champion predictions, real finalists, finished-season result, and owner-profile coverage regressions passed.');
